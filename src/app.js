@@ -2756,10 +2756,6 @@
         $('file-input').click();
       }
     });
-    $('landing-demo-btn').addEventListener('click', function (e) {
-      e.stopPropagation();
-      ingestRawFiles([{ fileName: 'demo_sms_export.csv', text: window.SMS_DEMO_CSV }], 'replace');
-    });
 
     $('file-input').addEventListener('change', function (e) {
       handleFileList(e.target.files, state.pendingImportMode);
@@ -2823,7 +2819,6 @@
         closeAllPopovers();
         if (act === 'open-replace') { state.pendingImportMode = 'replace'; $('file-input').click(); }
         else if (act === 'open-merge') { state.pendingImportMode = 'merge'; $('file-input').click(); }
-        else if (act === 'load-demo') { ingestRawFiles([{ fileName: 'demo_sms_export.csv', text: window.SMS_DEMO_CSV }], 'replace'); }
         else if (act === 'close-dataset') { closeDataset(); }
       });
     });

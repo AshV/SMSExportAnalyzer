@@ -6,7 +6,7 @@ All parsing, search, analytics, and report generation run **100% locally in your
 
 ## Quick Start
 
-- **Option 1 (simplest):** Double-click `index.html` to open it in any modern browser, then drop your `.csv` file onto the window (or click **Load Sanitized Demo** to explore with fictional sample data).
+- **Option 1 (simplest):** Double-click `index.html` to open it in any modern browser, then drop your `.csv` file onto the window (or click **Choose CSV File(s)**).
 - **Option 2 (local server):**
   ```bash
   python3 -m http.server 8000
