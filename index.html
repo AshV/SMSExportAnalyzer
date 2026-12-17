@@ -256,6 +256,9 @@
             <div class="filter-status-row">
               <div id="filter-summary-text" class="filter-summary-text"></div>
               <div class="filter-status-actions">
+                <span id="viewport-range-label" class="viewport-range-label"></span>
+                <button type="button" id="scroll-top-btn" class="link-btn hidden" title="Scroll to top">Top &uarr;</button>
+                <button type="button" id="scroll-bottom-btn" class="link-btn hidden" title="Scroll to bottom">End &darr;</button>
                 <select id="jump-date-select" class="ctrl-select compact" aria-label="Jump to date">
                   <option value="">Jump to date…</option>
                 </select>
@@ -268,8 +271,7 @@
           <div id="active-burst-banner" class="burst-banner hidden" role="status"></div>
 
           <div id="chat-stream-wrap" class="stream-wrap">
-            <div id="message-stream" class="message-stream"></div>
-            <div id="stream-load-more" class="load-more-bar hidden"></div>
+            <div id="message-stream" class="message-stream virtualized"></div>
           </div>
 
           <div id="table-view-wrap" class="table-wrap hidden">
@@ -288,7 +290,6 @@
               </thead>
               <tbody id="table-body"></tbody>
             </table>
-            <div id="table-load-more" class="load-more-bar hidden"></div>
           </div>
         </div>
 

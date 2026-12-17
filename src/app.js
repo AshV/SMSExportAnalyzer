@@ -9,7 +9,8 @@
   var STORAGE_THEME = 'smsa_theme';
   var STORAGE_CONFIG = 'smsa_config_v2';
   var STORAGE_NOTES = 'smsa_notes_v1';
-  var PAGE_SIZE = 250;
+  var VIRT_OVERSCAN_PX = 700;
+  var PRINT_ALL_LIMIT = 2500;
   var MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
@@ -22,6 +23,7 @@
     sha256: '',
     warnings: [],
     messages: [],
+    msgById: {},
     analysis: null,
     analyticsScopeThread: 'all',
     analyticsScopeYear: 'all',
@@ -35,9 +37,10 @@
     extractorTab: 'urls',
     viewMode: 'chat', // 'chat' | 'table'
     sortOrder: 'asc', // 'asc' | 'desc'
-    visibleLimit: PAGE_SIZE,
     selectedMsgId: null,
     selectedBurstId: null,
+    virtRafPending: false,
+    vList: null,
     burstExplorerShowContext: false,
     burstExplorerShowTimeline: true,
     burstExplorerFilters: {
@@ -358,7 +361,7 @@
         state.warnings = warnings;
         state.filters = defaultFilters();
         state.selectedMsgId = null;
-        state.visibleLimit = PAGE_SIZE;
+        state.vList = null;
         state.analyticsScopeThread = 'all';
         state.analyticsScopeYear = 'all';
         state.analyticsScopeMonth = 'all';
@@ -395,7 +398,17 @@
     renderAll();
   }
 
+  function rebuildMessageIndex() {
+    var map = {};
+    for (var i = 0; i < state.messages.length; i++) {
+      var m = state.messages[i];
+      map[m.id] = m;
+    }
+    state.msgById = map;
+  }
+
   function runAnalysis() {
+    rebuildMessageIndex();
     state.analysis = A.analyzeMessages(state.messages, state.config);
     state.analyticsCache = null;
   }
@@ -475,6 +488,8 @@
     state.rawFiles = [];
     state.fileNames = [];
     state.messages = [];
+    state.msgById = {};
+    state.vList = null;
     state.analysis = null;
     state.sha256 = '';
     state.selectedMsgId = null;
@@ -740,7 +755,6 @@
     listEl.querySelectorAll('.thread-item').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.filters.threadKey = btn.getAttribute('data-thread');
-        state.visibleLimit = PAGE_SIZE;
         $('thread-sidebar').classList.remove('open');
         renderThreadSidebar();
         renderConversationView();
@@ -774,7 +788,6 @@
       btn.addEventListener('click', function () {
         var val = btn.getAttribute('data-cat');
         state.filters.category = (state.filters.category === val && val !== 'all') ? 'all' : val;
-        state.visibleLimit = PAGE_SIZE;
         renderCategoryChips();
         renderConversationView();
       });
@@ -792,7 +805,444 @@
     if (cur) sel.value = cur;
   }
 
-  function renderConversationView() {
+  /* Virtual Scrolling Engine (variable-height, O(1) lookup, full-length scrollbar) */
+  function estimateChatMsgHeight(msg, meta, ann) {
+    var content = msg.content || '';
+    var parts = content.split('\n');
+    var lines = 0;
+    for (var i = 0; i < parts.length; i++) {
+      lines += Math.max(1, Math.ceil((parts[i].length || 1) / 58));
+    }
+    var hasChips = Boolean((meta && (meta.isLateNight || meta.inBurst || (meta.categories && meta.categories.length))) || (ann && ann.tags && ann.tags.length));
+    var hasNote = Boolean(ann && ann.note);
+    return 44 + lines * 20 + (hasChips ? 26 : 0) + (hasNote ? 34 : 0) + 10;
+  }
+
+  function estimateTableRowHeight(msg) {
+    var content = msg.content || '';
+    var parts = content.split('\n');
+    var lines = 0;
+    for (var i = 0; i < parts.length; i++) {
+      lines += Math.max(1, Math.ceil((parts[i].length || 1) / 62));
+    }
+    return Math.max(46, 20 + lines * 18);
+  }
+
+  function buildVirtualItems(filtered, ctx) {
+    var items = [];
+    var heights = [];
+    var msgIndexById = {};
+    var dateIndexByKey = {};
+    var metaMap = ctx.metaMap;
+    var sessionMap = ctx.sessionMap;
+    var burstMap = ctx.burstMap;
+
+    if (ctx.mode === 'chat') {
+      var prevDate = null;
+      var prevSessionId = null;
+      var prevBurstId = null;
+
+      for (var i = 0; i < filtered.length; i++) {
+        var m = filtered[i];
+        var meta = metaMap[m.id] || { categories: [], isLateNight: false, sessionId: null, burstId: null, inBurst: false, timeOfDay: null };
+        var ann = getAnnotation(m);
+
+        if (m.dateKey !== prevDate) {
+          if (dateIndexByKey[m.dateKey] === undefined) dateIndexByKey[m.dateKey] = items.length;
+          items.push({ kind: 'date', dateKey: m.dateKey, label: m.displayDate + ' (' + m.weekdayName + ')' });
+          heights.push(40);
+          prevDate = m.dateKey;
+        }
+
+        if (meta.sessionId && meta.sessionId !== prevSessionId) {
+          var sess = sessionMap[meta.sessionId];
+          if (sess && sess.textCount >= 2) {
+            items.push({ kind: 'session', sess: sess });
+            heights.push(40);
+          }
+          prevSessionId = meta.sessionId;
+        }
+
+        if (meta.burstId && meta.burstId !== prevBurstId && burstMap[meta.burstId] && !state.filters.burstId) {
+          items.push({ kind: 'burst', br: burstMap[meta.burstId] });
+          heights.push(40);
+        }
+        prevBurstId = meta.burstId || null;
+
+        msgIndexById[m.id] = items.length;
+        if (m.isAlert) {
+          items.push({ kind: 'alert', msg: m, meta: meta, pos: i });
+          heights.push(48);
+        } else {
+          items.push({ kind: 'msg', msg: m, meta: meta, pos: i });
+          heights.push(estimateChatMsgHeight(m, meta, ann));
+        }
+      }
+    } else {
+      for (var ti = 0; ti < filtered.length; ti++) {
+        var tm = filtered[ti];
+        if (dateIndexByKey[tm.dateKey] === undefined) dateIndexByKey[tm.dateKey] = items.length;
+        msgIndexById[tm.id] = items.length;
+        items.push({ kind: 'row', msg: tm, meta: metaMap[tm.id] || { categories: [] }, pos: ti });
+        heights.push(estimateTableRowHeight(tm));
+      }
+    }
+
+    var n = items.length;
+    var hArr = new Float64Array(n);
+    var offsets = new Float64Array(n + 1);
+    var measured = new Uint8Array(n);
+    var total = 0;
+    for (var j = 0; j < n; j++) {
+      hArr[j] = heights[j];
+      offsets[j] = total;
+      total += heights[j];
+    }
+    offsets[n] = total;
+
+    return {
+      mode: ctx.mode,
+      items: items,
+      heights: hArr,
+      offsets: offsets,
+      measured: measured,
+      totalHeight: total,
+      msgIndexById: msgIndexById,
+      dateIndexByKey: dateIndexByKey,
+      ctx: ctx,
+      filterSig: ctx.filterSig,
+      lastStart: -1,
+      lastEnd: -1,
+      printing: false,
+      pendingFlashId: null,
+      filteredCount: filtered.length
+    };
+  }
+
+  function recomputeVirtualOffsets(vl) {
+    var total = 0;
+    var h = vl.heights;
+    var o = vl.offsets;
+    for (var i = 0; i < h.length; i++) {
+      o[i] = total;
+      total += h[i];
+    }
+    o[h.length] = total;
+    vl.totalHeight = total;
+  }
+
+  function findVirtIndexAtOffset(offsets, count, y) {
+    if (count <= 0 || y <= 0) return 0;
+    var lo = 0;
+    var hi = count - 1;
+    while (lo < hi) {
+      var mid = (lo + hi + 1) >> 1;
+      if (offsets[mid] <= y) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function renderVirtualItemHtml(item, idx, ctx) {
+    var mask = ctx.mask;
+    var rx = ctx.rx;
+    var todLabelMap = ctx.todLabelMap;
+
+    if (item.kind === 'date') {
+      return '<div class="virt-item" data-vidx="' + idx + '"><div class="date-divider" data-date="' + esc(item.dateKey) + '"><span>' + esc(item.label) + '</span></div></div>';
+    }
+    if (item.kind === 'session') {
+      var sess = item.sess;
+      var badges = '';
+      if (sess.hasBurst) badges += '<span class="mini-pill burst">Burst ' + sess.maxBurstRate + '/min</span>';
+      if (sess.oneSided) badges += '<span class="mini-pill onesided">One-sided</span>';
+      if (sess.timeOfDay === 'latenight') badges += '<span class="mini-pill night">Late night</span>';
+      else if (sess.timeOfDayLabel) badges += '<span class="mini-pill">' + esc(sess.timeOfDayLabel) + '</span>';
+      return '<div class="virt-item" data-vidx="' + idx + '"><div class="session-header">' +
+        '<span><strong>Session ' + sess.number + '</strong> &middot; ' + esc(sess.startTime) + '–' + esc(sess.endTime) +
+        ' &middot; ' + sess.durationLabel + ' &middot; ' + sess.textCount + ' msgs (' + sess.received + 'R/' + sess.sent + 'S)</span>' +
+        '<div class="session-badges">' + badges + '</div></div></div>';
+    }
+    if (item.kind === 'burst') {
+      var br = item.br;
+      return '<div class="virt-item" data-vidx="' + idx + '"><div class="burst-group-header">' +
+        '<span><strong>Burst #' + br.number + '</strong> &middot; ' + esc(br.startTime) + '–' + esc(br.endTime) +
+        ' &middot; ' + br.count + ' msgs in ' + esc(br.spanLabel) + ' (' + br.ratePerMin + '/min)' +
+        (br.possibleBatchDelivery ? ' &middot; <span class="mini-pill burst">Batch/queued?</span>' : '') + '</span>' +
+        '<div class="burst-banner-actions">' +
+          '<button type="button" class="link-btn" data-open-bx="' + esc(br.id) + '">Explore</button>' +
+          '<button type="button" class="link-btn" data-isolate-burst="' + esc(br.id) + '">Isolate</button>' +
+        '</div></div></div>';
+    }
+
+    var m = item.msg;
+    var meta = item.meta;
+    var ann = getAnnotation(m);
+    var selCls = state.selectedMsgId === m.id ? ' selected' : '';
+
+    if (item.kind === 'alert') {
+      var al = m.alert;
+      var alertDesc = al.count + ' missed call' + (al.count === 1 ? '' : 's') +
+        ' from ' + mask.maskPhone(al.fromNumber || m.phoneDisplay) +
+        (al.lastCallTime ? ' · last at ' + al.lastCallTime : '') +
+        (al.lastCallDate ? ' on ' + al.lastCallDate : '');
+      return '<div class="virt-item" data-vidx="' + idx + '">' +
+        '<div class="msg-row alert' + selCls + '" data-msg-id="' + esc(m.id) + '" data-date="' + esc(m.dateKey) + '">' +
+          '<div class="alert-card" role="button" tabindex="0">' +
+            '<span>&#128222;</span>' +
+            '<span><strong>' + esc(al.carrier) + ' Alert:</strong> ' + esc(alertDesc) + '</span>' +
+            '<span class="mono">#' + m.index + ' · ' + esc(m.displayTime) + '</span>' +
+            (ann.bookmarked ? '<span class="star-mark" style="color:#eab308">&#9733;</span>' : '') +
+          '</div>' +
+        '</div></div>';
+    }
+
+    if (item.kind === 'msg') {
+      var dirCls = m.direction === 'Sent' ? 'sent' : 'received';
+      var burstCls = meta.inBurst ? ' in-burst' : '';
+      var dispName = mask.maskName(m.threadLabel);
+      var displayContent = mask.maskText(m.content);
+      var chips = '';
+      if (meta.isLateNight) {
+        chips += '<span class="mini-pill night">' + esc(todLabelMap.latenight || 'Late Night') + '</span>';
+      }
+      if (meta.inBurst && meta.burstNumber) {
+        chips += '<span class="mini-pill burst">Burst #' + meta.burstNumber + '</span>';
+      }
+      meta.categories.forEach(function (c) {
+        chips += '<span class="sig-chip sig-' + esc(c.color) + '" title="' + esc('Matched: ' + c.terms.join(', ')) + '">' + esc(c.label) + '</span>';
+      });
+      ann.tags.forEach(function (t) {
+        chips += '<span class="tag-chip">#' + esc(t) + '</span>';
+      });
+
+      return '<div class="virt-item" data-vidx="' + idx + '">' +
+        '<div class="msg-row ' + dirCls + selCls + burstCls + '" data-msg-id="' + esc(m.id) + '" data-date="' + esc(m.dateKey) + '">' +
+          '<div class="bubble" role="button" tabindex="0">' +
+            '<div class="bubble-actions">' +
+              '<button type="button" class="act-btn ' + (ann.bookmarked ? 'starred' : '') + '" data-act="star" title="Bookmark (B)">' + (ann.bookmarked ? '&#9733;' : '&#9734;') + '</button>' +
+              '<button type="button" class="act-btn" data-act="copy" title="Copy verbatim text">Copy</button>' +
+              '<button type="button" class="act-btn" data-act="inspect" title="Details &amp; notes">Note</button>' +
+            '</div>' +
+            '<div class="bubble-top">' +
+              '<span class="bubble-sender">' + esc(m.direction === 'Sent' ? 'You → ' + dispName : dispName) + '</span>' +
+              '<span class="bubble-meta">' +
+                (ann.bookmarked ? '<span class="star-mark" style="color:#eab308">&#9733;</span>' : '') +
+                '#' + m.index + ' · ' + esc(m.displayTime) +
+              '</span>' +
+            '</div>' +
+            '<div class="bubble-text">' + formatRichContent(displayContent, rx) + '</div>' +
+            (chips ? '<div class="bubble-bottom">' + chips + '</div>' : '') +
+            (ann.note ? '<div class="bubble-note-preview">' + esc(ann.note) + '</div>' : '') +
+          '</div>' +
+        '</div></div>';
+    }
+
+    // Table row
+    var rowCls = (m.isAlert ? 'alert-row' : '') + selCls;
+    var flags = m.isAlert
+      ? '<span class="sig-chip sig-amber">Carrier Alert</span>'
+      : ((meta.inBurst ? '<span class="mini-pill burst">Burst #' + (meta.burstNumber || '') + '</span> ' : '') +
+        meta.categories.map(function (c) { return '<span class="sig-chip sig-' + esc(c.color) + '">' + esc(c.label) + '</span>'; }).join(' '));
+    return '<tr class="' + rowCls + '" data-vidx="' + idx + '" data-msg-id="' + esc(m.id) + '">' +
+      '<td class="col-idx">#' + m.index + '</td>' +
+      '<td class="col-dt">' + esc(m.displayDate) + '<br><span class="mono muted">' + esc(m.displayTime) + '</span></td>' +
+      '<td class="col-dir">' + esc(m.isAlert ? 'Alert' : m.direction) + '</td>' +
+      '<td class="col-contact">' + esc(mask.maskName(m.threadLabel)) + '</td>' +
+      '<td class="col-phone">' + esc(mask.maskPhone(m.phoneDisplay)) + '</td>' +
+      '<td><div class="table-msg-text">' + formatRichContent(mask.maskText(m.content), rx) + '</div></td>' +
+      '<td class="col-flags">' + flags + '</td>' +
+      '<td class="col-star">' +
+        '<button type="button" class="act-btn ' + (ann.bookmarked ? 'starred' : '') + '" data-act="star" title="Bookmark">' +
+        (ann.bookmarked ? '&#9733;' : '&#9734;') + '</button>' +
+      '</td>' +
+    '</tr>';
+  }
+
+  function updateViewportRangeLabel(vl, scrollTop, viewHeight) {
+    var lbl = $('viewport-range-label');
+    var topBtn = $('scroll-top-btn');
+    var botBtn = $('scroll-bottom-btn');
+    if (!vl || !vl.items.length || !vl.filteredCount) {
+      if (lbl) lbl.textContent = '';
+      if (topBtn) topBtn.classList.add('hidden');
+      if (botBtn) botBtn.classList.add('hidden');
+      return;
+    }
+    var n = vl.items.length;
+    var visStart = findVirtIndexAtOffset(vl.offsets, n, scrollTop);
+    var visEnd = findVirtIndexAtOffset(vl.offsets, n, scrollTop + Math.max(1, viewHeight));
+    var firstItem = null;
+    var lastItem = null;
+    for (var i = visStart; i <= visEnd && i < n; i++) {
+      if (vl.items[i].msg) { firstItem = vl.items[i]; break; }
+    }
+    for (var j = visEnd; j >= visStart && j >= 0; j--) {
+      if (vl.items[j].msg) { lastItem = vl.items[j]; break; }
+    }
+    if (firstItem && lastItem) {
+      var dateText = ' · ' + firstItem.msg.displayDate;
+      lbl.textContent = (firstItem.pos + 1) + '–' + (lastItem.pos + 1) + ' / ' + vl.filteredCount + dateText;
+    } else {
+      lbl.textContent = vl.filteredCount + ' msgs';
+    }
+    var showNav = vl.totalHeight > viewHeight + 80;
+    if (topBtn) topBtn.classList.toggle('hidden', !showNav);
+    if (botBtn) botBtn.classList.toggle('hidden', !showNav);
+  }
+
+  function renderVirtualWindow(forceRender) {
+    var vl = state.vList;
+    if (!vl) return;
+    var isChat = vl.mode === 'chat';
+    var scrollEl = isChat ? $('chat-stream-wrap') : $('table-view-wrap');
+    var innerEl = isChat ? $('message-stream') : $('table-body');
+    var n = vl.items.length;
+
+    if (!n) {
+      innerEl.innerHTML = isChat
+        ? '<div class="empty-filtered"><h3>No matching messages</h3><p>Try widening your search, date range, time window, or burst filter.</p></div>'
+        : '<tr><td colspan="8" style="text-align:center;padding:34px;color:var(--muted)">No matching messages</td></tr>';
+      updateViewportRangeLabel(vl, 0, 0);
+      return;
+    }
+
+    var viewH = scrollEl.clientHeight || 700;
+    var scrollTop = Math.max(0, scrollEl.scrollTop);
+    var start = 0;
+    var end = n - 1;
+    if (!vl.printing) {
+      start = findVirtIndexAtOffset(vl.offsets, n, Math.max(0, scrollTop - VIRT_OVERSCAN_PX));
+      end = findVirtIndexAtOffset(vl.offsets, n, scrollTop + viewH + VIRT_OVERSCAN_PX);
+      start = Math.max(0, start - 2);
+      end = Math.min(n - 1, end + 2);
+    }
+
+    if (!forceRender && start === vl.lastStart && end === vl.lastEnd) {
+      updateViewportRangeLabel(vl, scrollTop, viewH);
+      return;
+    }
+    vl.lastStart = start;
+    vl.lastEnd = end;
+
+    var topPad = vl.printing ? 0 : Math.max(0, vl.offsets[start]);
+    var botPad = vl.printing ? 0 : Math.max(0, vl.totalHeight - vl.offsets[end + 1]);
+
+    var html = '';
+    if (topPad > 0) {
+      html += isChat
+        ? '<div class="virt-spacer" aria-hidden="true" style="height:' + topPad + 'px"></div>'
+        : '<tr class="virt-spacer" aria-hidden="true"><td colspan="8" style="height:' + topPad + 'px"></td></tr>';
+    }
+    for (var i = start; i <= end; i++) {
+      html += renderVirtualItemHtml(vl.items[i], i, vl.ctx);
+    }
+    if (botPad > 0) {
+      html += isChat
+        ? '<div class="virt-spacer" aria-hidden="true" style="height:' + botPad + 'px"></div>'
+        : '<tr class="virt-spacer" aria-hidden="true"><td colspan="8" style="height:' + botPad + 'px"></td></tr>';
+    }
+    innerEl.innerHTML = html;
+
+    // Measure actual rendered heights and keep the top visible item anchored without jitter
+    if (!vl.printing) {
+      var anchorIdx = findVirtIndexAtOffset(vl.offsets, n, scrollTop);
+      var deltaAbove = 0;
+      var changed = false;
+      var nodes = innerEl.querySelectorAll('[data-vidx]');
+      for (var k = 0; k < nodes.length; k++) {
+        var el = nodes[k];
+        var vIdx = Number(el.getAttribute('data-vidx'));
+        var h = el.getBoundingClientRect().height;
+        if (h > 0 && Math.abs(h - vl.heights[vIdx]) >= 0.5) {
+          var diff = h - vl.heights[vIdx];
+          vl.heights[vIdx] = h;
+          vl.measured[vIdx] = 1;
+          changed = true;
+          if (vIdx < anchorIdx) deltaAbove += diff;
+        } else if (h > 0) {
+          vl.measured[vIdx] = 1;
+        }
+      }
+      if (changed) {
+        recomputeVirtualOffsets(vl);
+        var newTopPad = Math.max(0, vl.offsets[start]);
+        var newBotPad = Math.max(0, vl.totalHeight - vl.offsets[end + 1]);
+        var firstChild = innerEl.firstElementChild;
+        var lastChild = innerEl.lastElementChild;
+        if (firstChild && firstChild.classList.contains('virt-spacer')) {
+          if (isChat) firstChild.style.height = newTopPad + 'px';
+          else if (firstChild.firstElementChild) firstChild.firstElementChild.style.height = newTopPad + 'px';
+        }
+        if (lastChild && lastChild !== firstChild && lastChild.classList.contains('virt-spacer')) {
+          if (isChat) lastChild.style.height = newBotPad + 'px';
+          else if (lastChild.firstElementChild) lastChild.firstElementChild.style.height = newBotPad + 'px';
+        }
+        if (deltaAbove !== 0 && scrollTop > 0 && (scrollTop + viewH < scrollEl.scrollHeight - 2)) {
+          scrollEl.scrollTop = Math.max(0, scrollTop + deltaAbove);
+        }
+      }
+    }
+
+    if (vl.pendingFlashId) {
+      var flashTarget = innerEl.querySelector('[data-msg-id="' + vl.pendingFlashId + '"]');
+      if (flashTarget) {
+        vl.pendingFlashId = null;
+        flashTarget.classList.remove('flash');
+        void flashTarget.offsetWidth;
+        flashTarget.classList.add('flash');
+      }
+    }
+
+    updateViewportRangeLabel(vl, scrollEl.scrollTop, viewH);
+  }
+
+  function scheduleVirtualRender() {
+    if (state.virtRafPending) return;
+    state.virtRafPending = true;
+    requestAnimationFrame(function () {
+      state.virtRafPending = false;
+      renderVirtualWindow(false);
+    });
+  }
+
+  function getTopVisibleMsgId() {
+    var vl = state.vList;
+    if (!vl || !vl.items.length) return null;
+    var scrollEl = vl.mode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+    var idx = findVirtIndexAtOffset(vl.offsets, vl.items.length, scrollEl.scrollTop || 0);
+    for (var i = idx; i < vl.items.length; i++) {
+      if (vl.items[i].msg) return vl.items[i].msg.id;
+    }
+    return null;
+  }
+
+  function updateRowBookmarkInPlace(msgId, isStarred) {
+    var row = document.querySelector('#tab-conversation [data-msg-id="' + msgId + '"]');
+    if (!row) return;
+    var starBtn = row.querySelector('[data-act="star"]');
+    if (starBtn) {
+      starBtn.classList.toggle('starred', isStarred);
+      starBtn.innerHTML = isStarred ? '&#9733;' : '&#9734;';
+    }
+    var metaEl = row.querySelector('.bubble-meta') || row.querySelector('.alert-card');
+    if (metaEl) {
+      var existing = metaEl.querySelector('.star-mark');
+      if (isStarred && !existing) {
+        var sp = document.createElement('span');
+        sp.className = 'star-mark';
+        sp.style.color = '#eab308';
+        sp.innerHTML = '&#9733;';
+        if (metaEl.classList.contains('bubble-meta')) metaEl.insertBefore(sp, metaEl.firstChild);
+        else metaEl.appendChild(sp);
+      } else if (!isStarred && existing) {
+        existing.remove();
+      }
+    }
+  }
+
+  function renderConversationView(opts) {
+    opts = opts || {};
     var filtered = getFilteredMessages();
     var active = hasActiveFilters();
     var mask = getMaskers();
@@ -876,230 +1326,86 @@
       b.classList.toggle('active', b.getAttribute('data-view') === state.viewMode);
     });
 
-    var rx = state.lastSearchRegex;
-    var visible = filtered.slice(0, state.visibleLimit);
-    var remaining = filtered.length - visible.length;
+    var filterSig = JSON.stringify(state.filters) + '|' + state.sortOrder;
+    var prevVl = state.vList;
+    var filterChanged = !prevVl || prevVl.filterSig !== filterSig;
+    var modeChanged = Boolean(prevVl && prevVl.mode !== state.viewMode);
 
-    if (state.viewMode === 'chat') {
-      var streamEl = $('message-stream');
-      if (!filtered.length) {
-        streamEl.innerHTML = '<div class="empty-filtered"><h3>No matching messages</h3><p>Try widening your search, date range, time window, or burst filter.</p></div>';
-      } else {
-        var html = '';
-        var prevDate = null;
-        var prevSessionId = null;
-        var prevBurstId = null;
+    var ctx = {
+      mode: state.viewMode,
+      mask: mask,
+      rx: state.lastSearchRegex,
+      metaMap: metaMap,
+      sessionMap: sessionMap,
+      burstMap: burstMap,
+      todLabelMap: todLabelMap,
+      filterSig: filterSig
+    };
+    state.vList = buildVirtualItems(filtered, ctx);
 
-        visible.forEach(function (m) {
-          var meta = metaMap[m.id] || { categories: [], isLateNight: false, sessionId: null, burstId: null, inBurst: false, timeOfDay: null };
-          var ann = getAnnotation(m);
-
-          if (m.dateKey !== prevDate) {
-            html += '<div class="date-divider" data-date="' + esc(m.dateKey) + '"><span>' + esc(m.displayDate) + ' (' + esc(m.weekdayName) + ')</span></div>';
-            prevDate = m.dateKey;
-          }
-
-          if (meta.sessionId && meta.sessionId !== prevSessionId) {
-            var sess = sessionMap[meta.sessionId];
-            if (sess && sess.textCount >= 2) {
-              var badges = '';
-              if (sess.hasBurst) badges += '<span class="mini-pill burst">Burst ' + sess.maxBurstRate + '/min</span>';
-              if (sess.oneSided) badges += '<span class="mini-pill onesided">One-sided</span>';
-              if (sess.timeOfDay === 'latenight') badges += '<span class="mini-pill night">Late night</span>';
-              else if (sess.timeOfDayLabel) badges += '<span class="mini-pill">' + esc(sess.timeOfDayLabel) + '</span>';
-              html +=
-                '<div class="session-header">' +
-                  '<span><strong>Session ' + sess.number + '</strong> &middot; ' + esc(sess.startTime) + '–' + esc(sess.endTime) +
-                  ' &middot; ' + sess.durationLabel + ' &middot; ' + sess.textCount + ' msgs (' + sess.received + 'R/' + sess.sent + 'S)</span>' +
-                  '<div class="session-badges">' + badges + '</div>' +
-                '</div>';
-            }
-            prevSessionId = meta.sessionId;
-          }
-
-          if (meta.burstId && meta.burstId !== prevBurstId && burstMap[meta.burstId] && !state.filters.burstId) {
-            var br = burstMap[meta.burstId];
-            html +=
-              '<div class="burst-group-header">' +
-                '<span><strong>Burst #' + br.number + '</strong> &middot; ' + esc(br.startTime) + '–' + esc(br.endTime) +
-                ' &middot; ' + br.count + ' msgs in ' + esc(br.spanLabel) + ' (' + br.ratePerMin + '/min)' +
-                (br.possibleBatchDelivery ? ' &middot; <span class="mini-pill burst">Batch/queued?</span>' : '') + '</span>' +
-                '<div class="burst-banner-actions">' +
-                  '<button type="button" class="link-btn" data-open-bx="' + esc(br.id) + '">Explore</button>' +
-                  '<button type="button" class="link-btn" data-isolate-burst="' + esc(br.id) + '">Isolate</button>' +
-                '</div>' +
-              '</div>';
-          }
-          prevBurstId = meta.burstId || null;
-
-          var selCls = state.selectedMsgId === m.id ? ' selected' : '';
-          var burstCls = meta.inBurst ? ' in-burst' : '';
-          var dispName = mask.maskName(m.threadLabel);
-
-          if (m.isAlert) {
-            var al = m.alert;
-            var alertDesc = al.count + ' missed call' + (al.count === 1 ? '' : 's') +
-              ' from ' + mask.maskPhone(al.fromNumber || m.phoneDisplay) +
-              (al.lastCallTime ? ' · last at ' + al.lastCallTime : '') +
-              (al.lastCallDate ? ' on ' + al.lastCallDate : '');
-            html +=
-              '<div class="msg-row alert' + selCls + '" data-msg-id="' + esc(m.id) + '" data-date="' + esc(m.dateKey) + '">' +
-                '<div class="alert-card" role="button" tabindex="0">' +
-                  '<span>&#128222;</span>' +
-                  '<span><strong>' + esc(al.carrier) + ' Alert:</strong> ' + esc(alertDesc) + '</span>' +
-                  '<span class="mono">#' + m.index + ' · ' + esc(m.displayTime) + '</span>' +
-                  (ann.bookmarked ? '<span style="color:#eab308">&#9733;</span>' : '') +
-                '</div>' +
-              '</div>';
-            return;
-          }
-
-          var dirCls = m.direction === 'Sent' ? 'sent' : 'received';
-          var displayContent = mask.maskText(m.content);
-          var chips = '';
-          if (meta.isLateNight) {
-            chips += '<span class="mini-pill night">' + esc(todLabelMap.latenight || 'Late Night') + '</span>';
-          }
-          if (meta.inBurst && meta.burstNumber) {
-            chips += '<span class="mini-pill burst">Burst #' + meta.burstNumber + '</span>';
-          }
-          meta.categories.forEach(function (c) {
-            chips += '<span class="sig-chip sig-' + esc(c.color) + '" title="' + esc('Matched: ' + c.terms.join(', ')) + '">' + esc(c.label) + '</span>';
-          });
-          ann.tags.forEach(function (t) {
-            chips += '<span class="tag-chip">#' + esc(t) + '</span>';
-          });
-
-          html +=
-            '<div class="msg-row ' + dirCls + selCls + burstCls + '" data-msg-id="' + esc(m.id) + '" data-date="' + esc(m.dateKey) + '">' +
-              '<div class="bubble" role="button" tabindex="0">' +
-                '<div class="bubble-actions">' +
-                  '<button type="button" class="act-btn ' + (ann.bookmarked ? 'starred' : '') + '" data-act="star" title="Bookmark (B)">' + (ann.bookmarked ? '&#9733;' : '&#9734;') + '</button>' +
-                  '<button type="button" class="act-btn" data-act="copy" title="Copy verbatim text">Copy</button>' +
-                  '<button type="button" class="act-btn" data-act="inspect" title="Details &amp; notes">Note</button>' +
-                '</div>' +
-                '<div class="bubble-top">' +
-                  '<span class="bubble-sender">' + esc(m.direction === 'Sent' ? 'You → ' + dispName : dispName) + '</span>' +
-                  '<span class="bubble-meta">' +
-                    (ann.bookmarked ? '<span style="color:#eab308">&#9733;</span>' : '') +
-                    '#' + m.index + ' · ' + esc(m.displayTime) +
-                  '</span>' +
-                '</div>' +
-                '<div class="bubble-text">' + formatRichContent(displayContent, rx) + '</div>' +
-                (chips ? '<div class="bubble-bottom">' + chips + '</div>' : '') +
-                (ann.note ? '<div class="bubble-note-preview">' + esc(ann.note) + '</div>' : '') +
-              '</div>' +
-            '</div>';
-        });
-
-        streamEl.innerHTML = html;
-        bindMessageRowEvents(streamEl);
-        streamEl.querySelectorAll('[data-open-bx]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            openInBurstExplorer(btn.getAttribute('data-open-bx'));
-          });
-        });
-        streamEl.querySelectorAll('[data-isolate-burst]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            isolateBurst(btn.getAttribute('data-isolate-burst'));
-          });
-        });
-      }
-
-      var lm = $('stream-load-more');
-      if (remaining > 0) {
-        lm.innerHTML = '<button type="button" class="btn btn-secondary btn-sm" id="btn-load-more-chat">Load ' + Math.min(remaining, PAGE_SIZE) + ' more (' + remaining + ' remaining)</button>';
-        lm.classList.remove('hidden');
-        $('btn-load-more-chat').addEventListener('click', function () {
-          state.visibleLimit += PAGE_SIZE;
-          renderConversationView();
-        });
-      } else {
-        lm.classList.add('hidden');
-      }
-    } else {
-      var tbody = $('table-body');
-      if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:34px;color:var(--muted)">No matching messages</td></tr>';
-      } else {
-        tbody.innerHTML = visible.map(function (m) {
-          var meta = metaMap[m.id] || { categories: [] };
-          var ann = getAnnotation(m);
-          var sel = state.selectedMsgId === m.id ? ' selected' : '';
-          var rowCls = (m.isAlert ? 'alert-row' : '') + sel;
-          var flags = m.isAlert
-            ? '<span class="sig-chip sig-amber">Carrier Alert</span>'
-            : ((meta.inBurst ? '<span class="mini-pill burst">Burst #' + (meta.burstNumber || '') + '</span> ' : '') +
-              meta.categories.map(function (c) { return '<span class="sig-chip sig-' + esc(c.color) + '">' + esc(c.label) + '</span>'; }).join(' '));
-          return (
-            '<tr class="' + rowCls + '" data-msg-id="' + esc(m.id) + '">' +
-              '<td class="col-idx">#' + m.index + '</td>' +
-              '<td class="col-dt">' + esc(m.displayDate) + '<br><span class="mono muted">' + esc(m.displayTime) + '</span></td>' +
-              '<td class="col-dir">' + esc(m.isAlert ? 'Alert' : m.direction) + '</td>' +
-              '<td class="col-contact">' + esc(mask.maskName(m.threadLabel)) + '</td>' +
-              '<td class="col-phone">' + esc(mask.maskPhone(m.phoneDisplay)) + '</td>' +
-              '<td><div class="table-msg-text">' + formatRichContent(mask.maskText(m.content), rx) + '</div></td>' +
-              '<td class="col-flags">' + flags + '</td>' +
-              '<td class="col-star">' +
-                '<button type="button" class="act-btn ' + (ann.bookmarked ? 'starred' : '') + '" data-act="star" title="Bookmark">' +
-                (ann.bookmarked ? '&#9733;' : '&#9734;') + '</button>' +
-              '</td>' +
-            '</tr>'
-          );
-        }).join('');
-        bindMessageRowEvents(tbody);
-      }
-
-      var lmT = $('table-load-more');
-      if (remaining > 0) {
-        lmT.innerHTML = '<button type="button" class="btn btn-secondary btn-sm" id="btn-load-more-tbl">Load ' + Math.min(remaining, PAGE_SIZE) + ' more (' + remaining + ' remaining)</button>';
-        lmT.classList.remove('hidden');
-        $('btn-load-more-tbl').addEventListener('click', function () {
-          state.visibleLimit += PAGE_SIZE;
-          renderConversationView();
-        });
-      } else {
-        lmT.classList.add('hidden');
-      }
+    var scrollEl = state.viewMode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+    if (opts.anchorMsgId && state.vList.msgIndexById[opts.anchorMsgId] !== undefined) {
+      scrollEl.scrollTop = state.vList.offsets[state.vList.msgIndexById[opts.anchorMsgId]];
+    } else if (opts.resetScroll || (filterChanged && !opts.skipScrollReset && !modeChanged)) {
+      scrollEl.scrollTop = 0;
     }
 
+    renderVirtualWindow(true);
     updatePrintHeader();
   }
 
-  function bindMessageRowEvents(container) {
-    container.querySelectorAll('[data-msg-id]').forEach(function (row) {
-      var id = row.getAttribute('data-msg-id');
-      row.addEventListener('click', function (e) {
-        var actBtn = e.target.closest('[data-act]');
-        var msg = state.messages.find(function (m) { return m.id === id; });
-        if (!msg) return;
+  function handleStreamDelegatedClick(e) {
+    var bxBtn = e.target.closest('[data-open-bx]');
+    if (bxBtn) {
+      e.stopPropagation();
+      openInBurstExplorer(bxBtn.getAttribute('data-open-bx'));
+      return;
+    }
+    var isoBtn = e.target.closest('[data-isolate-burst]');
+    if (isoBtn) {
+      e.stopPropagation();
+      isolateBurst(isoBtn.getAttribute('data-isolate-burst'));
+      return;
+    }
 
-        if (actBtn) {
-          e.stopPropagation();
-          var act = actBtn.getAttribute('data-act');
-          if (act === 'star') {
-            var cur = getAnnotation(msg).bookmarked;
-            updateAnnotation(msg, { bookmarked: !cur });
-            renderConversationView();
-            if (state.selectedMsgId === msg.id) renderInspector();
-            showToast(!cur ? 'Message bookmarked' : 'Bookmark removed');
-          } else if (act === 'copy') {
-            copyText('[' + msg.displayDateTime + ' | ' + msg.direction + '] ' + msg.content, 'Copied message verbatim');
-          } else if (act === 'inspect') {
-            state.selectedMsgId = msg.id;
-            renderConversationView();
-            renderInspector();
-          }
-          return;
+    var row = e.target.closest('[data-msg-id]');
+    if (!row) return;
+    var id = row.getAttribute('data-msg-id');
+    var msg = state.msgById[id];
+    if (!msg) return;
+
+    var actBtn = e.target.closest('[data-act]');
+    if (actBtn) {
+      e.stopPropagation();
+      var act = actBtn.getAttribute('data-act');
+      if (act === 'star') {
+        var nextStar = !getAnnotation(msg).bookmarked;
+        updateAnnotation(msg, { bookmarked: nextStar });
+        if (state.filters.bookmarkedOnly) {
+          renderConversationView({ skipScrollReset: true });
+        } else {
+          updateRowBookmarkInPlace(msg.id, nextStar);
         }
-
-        if (e.target.tagName === 'A') return;
+        if (state.selectedMsgId === msg.id) renderInspector();
+        showToast(nextStar ? 'Message bookmarked' : 'Bookmark removed');
+      } else if (act === 'copy') {
+        copyText('[' + msg.displayDateTime + ' | ' + msg.direction + '] ' + msg.content, 'Copied message verbatim');
+      } else if (act === 'inspect') {
         state.selectedMsgId = msg.id;
-        container.querySelectorAll('.selected').forEach(function (el) { el.classList.remove('selected'); });
+        var inspectRoot = state.viewMode === 'chat' ? $('message-stream') : $('table-body');
+        inspectRoot.querySelectorAll('.selected').forEach(function (el) { el.classList.remove('selected'); });
         row.classList.add('selected');
         renderInspector();
-      });
-    });
+      }
+      return;
+    }
+
+    if (e.target.tagName === 'A') return;
+    state.selectedMsgId = msg.id;
+    var rootContainer = state.viewMode === 'chat' ? $('message-stream') : $('table-body');
+    rootContainer.querySelectorAll('.selected').forEach(function (el) { el.classList.remove('selected'); });
+    row.classList.add('selected');
+    renderInspector();
   }
 
   /* Inspector */
@@ -1197,8 +1503,10 @@
     }
 
     $('insp-star-btn').addEventListener('click', function () {
-      updateAnnotation(msg, { bookmarked: !ann.bookmarked });
-      renderConversationView();
+      var nextStar = !ann.bookmarked;
+      updateAnnotation(msg, { bookmarked: nextStar });
+      if (state.filters.bookmarkedOnly) renderConversationView({ skipScrollReset: true });
+      else updateRowBookmarkInPlace(msg.id, nextStar);
       renderInspector();
     });
 
@@ -1569,19 +1877,18 @@
     state.filters = defaultFilters();
     if (threadKeyOverride && threadKeyOverride !== 'all') state.filters.threadKey = threadKeyOverride;
     state.filters.burstId = burstId;
-    state.visibleLimit = PAGE_SIZE;
     switchTab('conversation');
     renderThreadSidebar();
     renderTimeFilterOptions();
     renderYearMonthFilters();
     renderCategoryChips();
-    renderConversationView();
+    renderConversationView({ resetScroll: true });
   }
 
   /* Jump to message inside Conversation */
   function jumpToMessage(msgId, opts) {
     opts = opts || {};
-    var msg = state.messages.find(function (m) { return m.id === msgId; });
+    var msg = state.msgById[msgId];
     if (!msg) return;
     if (opts.resetFilters) {
       state.filters = defaultFilters();
@@ -1596,22 +1903,39 @@
       list = getFilteredMessages();
       pos = list.findIndex(function (m) { return m.id === msgId; });
     }
-    if (pos >= state.visibleLimit) state.visibleLimit = pos + 60;
     state.selectedMsgId = msgId;
     renderThreadSidebar();
     renderYearMonthFilters();
     renderCategoryChips();
-    renderConversationView();
+    renderConversationView({ skipScrollReset: true });
     renderInspector();
 
+    var vl = state.vList;
+    if (!vl || vl.msgIndexById[msgId] === undefined) return;
+    var vIdx = vl.msgIndexById[msgId];
+    var scrollEl = state.viewMode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+    vl.pendingFlashId = msgId;
+
     requestAnimationFrame(function () {
-      var target = document.querySelector('[data-msg-id="' + msgId + '"]');
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.classList.remove('flash');
-        void target.offsetWidth;
-        target.classList.add('flash');
-      }
+      if (!state.vList || state.vList !== vl) return;
+      var viewH = scrollEl.clientHeight || 700;
+      scrollEl.scrollTop = Math.max(0, vl.offsets[vIdx] - viewH / 2 + vl.heights[vIdx] / 2);
+      renderVirtualWindow(true);
+      // Refine once after measuring the real rendered height of surrounding multiline bubbles
+      requestAnimationFrame(function () {
+        if (!state.vList || state.vList !== vl) return;
+        var targetEl = (state.viewMode === 'chat' ? $('message-stream') : $('table-body')).querySelector('[data-msg-id="' + msgId + '"]');
+        if (targetEl) {
+          var sRect = scrollEl.getBoundingClientRect();
+          var tRect = targetEl.getBoundingClientRect();
+          var centerDiff = (tRect.top - sRect.top) - (sRect.height / 2 - tRect.height / 2);
+          if (Math.abs(centerDiff) > 4) scrollEl.scrollTop += centerDiff;
+          targetEl.classList.remove('flash');
+          void targetEl.offsetWidth;
+          targetEl.classList.add('flash');
+          vl.pendingFlashId = null;
+        }
+      });
     });
   }
 
@@ -2276,6 +2600,9 @@
     document.querySelectorAll('.tab-panel').forEach(function (p) {
       p.classList.toggle('active', p.id === 'tab-' + tabId);
     });
+    if (tabId === 'conversation' && state.analysis && state.vList) {
+      requestAnimationFrame(function () { renderVirtualWindow(false); });
+    }
     if (tabId === 'bursts') renderBurstExplorer();
     if (tabId === 'analytics') renderAnalytics();
     if (tabId === 'extractors') renderExtractors();
@@ -2404,13 +2731,50 @@
       if (state.sha256) copyText(state.sha256, 'Full SHA-256 hash copied');
     });
 
+    // Delegated conversation row clicks & virtual scroll listeners (bound once)
+    $('message-stream').addEventListener('click', handleStreamDelegatedClick);
+    $('table-body').addEventListener('click', handleStreamDelegatedClick);
+    $('chat-stream-wrap').addEventListener('scroll', scheduleVirtualRender, { passive: true });
+    $('table-view-wrap').addEventListener('scroll', scheduleVirtualRender, { passive: true });
+
+    $('scroll-top-btn').addEventListener('click', function () {
+      var el = state.viewMode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+      el.scrollTop = 0;
+      renderVirtualWindow(false);
+    });
+    $('scroll-bottom-btn').addEventListener('click', function () {
+      var el = state.viewMode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+      if (state.vList) {
+        el.scrollTop = state.vList.totalHeight;
+        renderVirtualWindow(true);
+        el.scrollTop = el.scrollHeight;
+        renderVirtualWindow(false);
+      }
+    });
+
+    window.addEventListener('beforeprint', function () {
+      if (state.activeTab === 'conversation' && state.vList) {
+        if (state.vList.items.length <= PRINT_ALL_LIMIT) {
+          state.vList.printing = true;
+          renderVirtualWindow(true);
+        } else {
+          showToast('Large export: printing visible slice (use Export → HTML Report for full print)');
+        }
+      }
+    });
+    window.addEventListener('afterprint', function () {
+      if (state.vList && state.vList.printing) {
+        state.vList.printing = false;
+        renderVirtualWindow(true);
+      }
+    });
+
     // Filters
     var searchTimer = null;
     $('search-input').addEventListener('input', function (e) {
       state.filters.search = e.target.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(function () {
-        state.visibleLimit = PAGE_SIZE;
         renderConversationView();
       }, 120);
     });
@@ -2424,13 +2788,12 @@
       renderConversationView();
     });
     $('filter-direction').addEventListener('change', function (e) {
-      state.filters.direction = e.target.value; state.visibleLimit = PAGE_SIZE; renderConversationView();
+      state.filters.direction = e.target.value; renderConversationView();
     });
     $('filter-kind').addEventListener('change', function (e) {
       state.filters.kind = e.target.value;
       if (e.target.value !== 'bursts') state.filters.burstsOnly = false;
       state.filters.burstId = null;
-      state.visibleLimit = PAGE_SIZE;
       renderConversationView();
     });
     $('filter-burst').addEventListener('click', function () {
@@ -2438,31 +2801,28 @@
       state.filters.burstId = null;
       state.filters.burstsOnly = !activeNow;
       if (activeNow && state.filters.kind === 'bursts') state.filters.kind = 'all';
-      state.visibleLimit = PAGE_SIZE;
       renderConversationView();
     });
     $('filter-time').addEventListener('change', function (e) {
-      state.filters.timeOfDay = e.target.value; state.filters.hourExact = null; state.visibleLimit = PAGE_SIZE; renderConversationView();
+      state.filters.timeOfDay = e.target.value; state.filters.hourExact = null; renderConversationView();
     });
     $('filter-bookmarked').addEventListener('click', function () {
-      state.filters.bookmarkedOnly = !state.filters.bookmarkedOnly; state.visibleLimit = PAGE_SIZE; renderConversationView();
+      state.filters.bookmarkedOnly = !state.filters.bookmarkedOnly; renderConversationView();
     });
     $('filter-year').addEventListener('change', function (e) {
       state.filters.year = e.target.value;
       renderYearMonthFilters();
-      state.visibleLimit = PAGE_SIZE;
       renderConversationView();
     });
     $('filter-month').addEventListener('change', function (e) {
       state.filters.month = e.target.value;
-      state.visibleLimit = PAGE_SIZE;
       renderConversationView();
     });
     $('filter-date-from').addEventListener('change', function (e) {
-      state.filters.dateFrom = e.target.value; state.visibleLimit = PAGE_SIZE; renderConversationView();
+      state.filters.dateFrom = e.target.value; renderConversationView();
     });
     $('filter-date-to').addEventListener('change', function (e) {
-      state.filters.dateTo = e.target.value; state.visibleLimit = PAGE_SIZE; renderConversationView();
+      state.filters.dateTo = e.target.value; renderConversationView();
     });
     $('sort-btn').addEventListener('click', function () {
       state.sortOrder = state.sortOrder === 'asc' ? 'desc' : 'asc';
@@ -2470,30 +2830,32 @@
     });
     document.querySelectorAll('.seg-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        state.viewMode = btn.getAttribute('data-view');
-        renderConversationView();
+        var nextMode = btn.getAttribute('data-view');
+        if (nextMode === state.viewMode) return;
+        var anchor = getTopVisibleMsgId();
+        state.viewMode = nextMode;
+        renderConversationView({ anchorMsgId: anchor });
       });
     });
     $('reset-filters-btn').addEventListener('click', function () {
       state.filters = defaultFilters();
       $('search-input').value = '';
-      state.visibleLimit = PAGE_SIZE;
       renderThreadSidebar();
       renderYearMonthFilters();
       renderCategoryChips();
-      renderConversationView();
+      renderConversationView({ resetScroll: true });
     });
     $('jump-date-select').addEventListener('change', function (e) {
       var d = e.target.value;
       if (!d) return;
-      var target = document.querySelector('.date-divider[data-date="' + d + '"]');
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (state.vList && state.vList.dateIndexByKey[d] !== undefined) {
+        var scrollEl = state.viewMode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+        scrollEl.scrollTop = state.vList.offsets[state.vList.dateIndexByKey[d]];
+        renderVirtualWindow(true);
       } else {
-        // Expand or filter to that date if beyond pagination
         state.filters.dateFrom = d;
         state.filters.dateTo = d;
-        renderConversationView();
+        renderConversationView({ resetScroll: true });
       }
       e.target.value = '';
     });
@@ -2722,11 +3084,12 @@
         }
       }
       else if (e.key.toLowerCase() === 'b' && state.selectedMsgId) {
-        var msg = state.messages.find(function (m) { return m.id === state.selectedMsgId; });
+        var msg = state.msgById[state.selectedMsgId];
         if (msg) {
           var next = !getAnnotation(msg).bookmarked;
           updateAnnotation(msg, { bookmarked: next });
-          renderConversationView();
+          if (state.filters.bookmarkedOnly) renderConversationView({ skipScrollReset: true });
+          else updateRowBookmarkInPlace(msg.id, next);
           renderInspector();
           showToast(next ? 'Bookmarked' : 'Bookmark removed');
         }
@@ -2742,6 +3105,10 @@
     window.addEventListener('resize', function () {
       clearTimeout(state.resizeTimer);
       state.resizeTimer = setTimeout(function () {
+        if (state.analysis && state.activeTab === 'conversation' && state.vList) {
+          state.vList.measured.fill(0);
+          renderVirtualWindow(true);
+        }
         if (state.analysis && state.activeTab === 'analytics') renderAnalytics();
         if (state.analysis && state.activeTab === 'bursts' && state.burstExplorerShowTimeline) renderBurstExplorer();
       }, 180);

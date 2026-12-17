@@ -24,7 +24,7 @@ All parsing, search, analytics, and report generation run **100% locally in your
   - Computes a **SHA-256 checksum** of loaded file(s) locally (with a built-in pure-JS fallback when Web Crypto is unavailable).
 
 - **Conversation Viewer & Forensic Table**
-  - Chronological chat bubble stream grouped by date dividers and conversation sessions (highlighting bursts, one-sided runs, and late-night sessions).
+  - Chronological chat bubble stream grouped by date dividers and conversation sessions (highlighting bursts, one-sided runs, and late-night sessions), backed by **variable-height virtual scrolling** with an always-visible full-length scrollbar, live viewport range readout, and instant `Top ↑` / `End ↓` / `Jump to date` navigation.
   - Toggleable **Compact Table View** for scanning and printing.
   - Full-text search (plain text, `"exact phrase"`, or Regex `.*`), plus filters for Contact, Direction, Kind (`Text only`, `Carrier alerts`, `Contains links`, `Multiline`), Time-of-day (`Late night 00–05`), Date range, Signal categories, and Bookmarked items.
   - Right-side **Message Inspector** showing verbatim content, source file/line, gap from previous message, matched rule terms, extracted entities, **Bookmarks**, **Custom Tags**, and **Private Notes** (persisted locally in `localStorage` keyed by the file's SHA-256 hash).
