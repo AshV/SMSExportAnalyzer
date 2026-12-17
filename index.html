@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SMS Export Analyzer — Local Viewer &amp; Forensic Timeline</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <input type="file" id="file-input" accept=".csv,.txt,text/csv,text/plain" multiple hidden>
+  <input type="file" id="notes-import-input" accept=".json,application/json" hidden>
+
+  <!-- Global drag-and-drop overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <div class="drop-overlay-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <h2>Drop SMS CSV export to open</h2>
+      <p>Processed 100% locally in your browser — nothing is uploaded anywhere.</p>
+    </div>
+  </div>
+
+  <!-- Empty / Landing View -->
+  <main id="empty-view" class="empty-view">
+    <div class="empty-card">
+      <div class="empty-topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
+          </div>
+          <div>
+            <h1>SMS Export Analyzer</h1>
+            <p class="subtitle">Local Viewer, Timeline &amp; Bilingual Message Analyzer</p>
+          </div>
+        </div>
+        <button type="button" id="landing-theme-btn" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme"></button>
+      </div>
+
+      <div id="landing-dropzone" class="dropzone" role="button" tabindex="0" aria-label="Open SMS export CSV file">
+        <div class="dropzone-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+        </div>
+        <h2>Drop your SMS Exporter CSV file here</h2>
+        <p class="dropzone-hint">Supports multiline quoted messages, emojis, Hinglish &amp; English text, carrier missed-call alerts (Jio/Airtel/Vi/BSNL), and multi-file merge.</p>
+        <div class="dropzone-actions">
+          <button type="button" id="landing-open-btn" class="btn btn-primary">Choose CSV File(s)</button>
+          <button type="button" id="landing-demo-btn" class="btn btn-secondary">Load Sanitized Demo</button>
+        </div>
+      </div>
+
+      <div class="privacy-strip">
+        <div class="privacy-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span><strong>100% Private &amp; Offline:</strong> All parsing, search, and analytics run locally in memory. Zero external requests.</span>
+        </div>
+        <div class="privacy-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span><strong>Audit Ready:</strong> Verbatim text preservation, source line numbers, SHA-256 checksum, bookmarks, notes, and printable reports.</span>
+        </div>
+      </div>
+
+      <div class="format-note">
+        <span class="format-label">Expected format</span>
+        <code>DateTime,Direction,Contact,Phone,Content,Type</code>
+        <span class="format-sep">&middot;</span>
+        <span>Optional preamble lines from SMS Exporter Android app are parsed automatically.</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Main Workspace Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="mobile-threads-btn" class="icon-btn mobile-only" title="Toggle contacts" aria-label="Toggle contacts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <div class="brand-compact">
+          <div class="brand-mark small" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">SMS Analyzer</span>
+            <span id="dataset-badge" class="dataset-badge" title="Active dataset"></span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="main-nav" role="tablist" aria-label="Workspace views">
+        <button type="button" class="nav-tab active" data-tab="conversation" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Conversation</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="bursts" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Bursts</span>
+          <span id="nav-burst-count" class="nav-badge hidden">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="analytics" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Analytics</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="extractors" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Extractors</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="settings" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="popover-wrap">
+          <button type="button" id="privacy-btn" class="btn btn-ghost btn-sm" aria-haspopup="true" aria-expanded="false" title="Redaction &amp; Privacy Display">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="hide-sm">Privacy</span>
+            <span id="privacy-dot" class="status-dot hidden"></span>
+          </button>
+          <div id="privacy-menu" class="popover-panel hidden" role="dialog" aria-label="Privacy display options">
+            <div class="popover-title">Display Redaction</div>
+            <p class="popover-desc">Mask sensitive fields while screen-sharing or exporting reports. Original CSV text stays untouched.</p>
+            <label class="toggle-row"><input type="checkbox" id="opt-mask-phones"><span>Mask phone numbers</span></label>
+            <label class="toggle-row"><input type="checkbox" id="opt-mask-names"><span>Mask contact names</span></label>
+            <label class="toggle-row"><input type="checkbox" id="opt-mask-hostile"><span>Mask harsh profanity / insults</span></label>
+          </div>
+        </div>
+
+        <button type="button" id="theme-btn" class="icon-btn" title="Toggle theme" aria-label="Toggle theme"></button>
+
+        <div class="popover-wrap">
+          <button type="button" id="import-menu-btn" class="btn btn-ghost btn-sm" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span class="hide-sm">Import</span>
+          </button>
+          <div id="import-menu" class="popover-panel menu-panel hidden" role="menu">
+            <button type="button" class="menu-item" data-action="open-replace">Open &amp; Replace CSV…</button>
+            <button type="button" class="menu-item" data-action="open-merge">Merge Additional CSV…</button>
+            <button type="button" class="menu-item" data-action="load-demo">Load Sanitized Demo</button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item danger" data-action="close-dataset">Close Current Dataset</button>
+          </div>
+        </div>
+
+        <div class="popover-wrap">
+          <button type="button" id="export-menu-btn" class="btn btn-primary btn-sm" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="hide-sm">Export</span>
+          </button>
+          <div id="export-menu" class="popover-panel menu-panel hidden" role="menu">
+            <div class="popover-subtitle">Export current filtered view</div>
+            <button type="button" class="menu-item" data-export="html">Standalone HTML Report</button>
+            <button type="button" class="menu-item" data-export="csv">Filtered CSV (with Tags/Notes)</button>
+            <button type="button" class="menu-item" data-export="json">Structured JSON</button>
+            <button type="button" class="menu-item" data-export="print">Print / Save as PDF</button>
+            <div class="menu-sep"></div>
+            <div class="popover-subtitle">Bookmarked only</div>
+            <button type="button" class="menu-item" data-export="bookmarked-html">Bookmarked HTML Report</button>
+            <button type="button" class="menu-item" data-export="bookmarked-csv">Bookmarked CSV</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Print-only report header -->
+    <div id="print-header" class="print-header"></div>
+
+    <!-- Warnings banner -->
+    <div id="warnings-banner" class="warnings-banner hidden" role="status"></div>
+
+    <!-- Tab 1: Conversation -->
+    <section id="tab-conversation" class="tab-panel active" role="tabpanel">
+      <div class="conversation-layout">
+        <!-- Left Thread Sidebar -->
+        <aside id="thread-sidebar" class="thread-sidebar" aria-label="Contacts and threads">
+          <div class="sidebar-header">
+            <span>Threads</span>
+            <span id="thread-count-pill" class="pill-count">0</span>
+          </div>
+          <div id="thread-list" class="thread-list"></div>
+          <div class="sidebar-footer">
+            <div id="checksum-box" class="checksum-box" title="Click to copy SHA-256 checksum of loaded file"></div>
+          </div>
+        </aside>
+
+        <!-- Center Stream -->
+        <div class="chat-column">
+          <div class="filter-bar">
+            <div class="filter-row-main">
+              <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="search-input" placeholder='Search messages… (press / to focus)' autocomplete="off" spellcheck="false">
+                <button type="button" id="regex-toggle" class="search-inline-btn" title="Toggle regular expression search" aria-pressed="false">.*</button>
+                <button type="button" id="search-clear" class="search-inline-btn hidden" title="Clear search" aria-label="Clear search">&times;</button>
+              </div>
+
+              <select id="filter-direction" class="ctrl-select" aria-label="Direction filter">
+                <option value="all">All directions</option>
+                <option value="Received">Received</option>
+                <option value="Sent">Sent</option>
+              </select>
+
+              <select id="filter-kind" class="ctrl-select" aria-label="Message type filter">
+                <option value="all">All items</option>
+                <option value="text">Text only (no alerts)</option>
+                <option value="alerts">Carrier alerts only</option>
+                <option value="bursts">Burst mode only</option>
+                <option value="urls">Contains links</option>
+                <option value="multiline">Multiline only</option>
+              </select>
+
+              <select id="filter-time" class="ctrl-select" aria-label="Time of day filter">
+                <option value="all">Any time</option>
+                <option value="latenight">Late night (00–05)</option>
+                <option value="morning">Morning (05–12)</option>
+                <option value="afternoon">Afternoon (12–17)</option>
+                <option value="evening">Evening (17–24)</option>
+              </select>
+
+              <button type="button" id="filter-burst" class="btn btn-ghost btn-sm burst-toggle-btn" aria-pressed="false" title="Show only messages sent during rapid-fire bursts">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span class="hide-sm" id="filter-burst-label">Bursts</span>
+              </button>
+
+              <button type="button" id="filter-bookmarked" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show only bookmarked messages">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span class="hide-sm">Starred</span>
+              </button>
+
+              <button type="button" id="sort-btn" class="btn btn-ghost btn-sm" title="Toggle chronological order">
+                <span id="sort-label">Oldest &uarr;</span>
+              </button>
+
+              <div class="segmented" role="group" aria-label="View mode">
+                <button type="button" class="seg-btn active" data-view="chat" title="Chat bubble timeline">Chat</button>
+                <button type="button" class="seg-btn" data-view="table" title="Compact forensic table">Table</button>
+              </div>
+            </div>
+
+            <div class="filter-row-chips">
+              <div id="category-chips" class="chip-group"></div>
+              <div class="date-range-group">
+                <select id="filter-year" class="ctrl-select compact" aria-label="Filter by year">
+                  <option value="all">All years</option>
+                </select>
+                <select id="filter-month" class="ctrl-select compact" aria-label="Filter by month">
+                  <option value="all">All months</option>
+                </select>
+                <input type="date" id="filter-date-from" class="ctrl-date" aria-label="Start date">
+                <span class="date-dash">&ndash;</span>
+                <input type="date" id="filter-date-to" class="ctrl-date" aria-label="End date">
+              </div>
+            </div>
+
+            <div class="filter-status-row">
+              <div id="filter-summary-text" class="filter-summary-text"></div>
+              <div class="filter-status-actions">
+                <select id="jump-date-select" class="ctrl-select compact" aria-label="Jump to date">
+                  <option value="">Jump to date…</option>
+                </select>
+                <button type="button" id="reset-filters-btn" class="link-btn hidden">Reset filters</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="regex-error" class="inline-error hidden"></div>
+          <div id="active-burst-banner" class="burst-banner hidden" role="status"></div>
+
+          <div id="chat-stream-wrap" class="stream-wrap">
+            <div id="message-stream" class="message-stream"></div>
+            <div id="stream-load-more" class="load-more-bar hidden"></div>
+          </div>
+
+          <div id="table-view-wrap" class="table-wrap hidden">
+            <table class="data-table forensic-table">
+              <thead>
+                <tr>
+                  <th class="col-idx">#</th>
+                  <th class="col-dt">Date / Time</th>
+                  <th class="col-dir">Direction</th>
+                  <th class="col-contact">Contact</th>
+                  <th class="col-phone">Phone</th>
+                  <th>Message Content</th>
+                  <th class="col-flags">Signals</th>
+                  <th class="col-star">&starf;</th>
+                </tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+            <div id="table-load-more" class="load-more-bar hidden"></div>
+          </div>
+        </div>
+
+        <!-- Right Message Inspector -->
+        <aside id="inspector-panel" class="inspector-panel hidden" aria-label="Message inspector">
+          <div class="inspector-header">
+            <h3>Message Details</h3>
+            <button type="button" id="inspector-close" class="icon-btn small" aria-label="Close inspector">&times;</button>
+          </div>
+          <div id="inspector-body" class="inspector-body"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Tab 2: Burst Explorer -->
+    <section id="tab-bursts" class="tab-panel" role="tabpanel">
+      <div class="burst-explorer">
+        <div class="bx-topbar">
+          <div class="bx-head-row">
+            <div>
+              <h2>Burst Explorer</h2>
+              <p id="bx-summary" class="section-sub"></p>
+            </div>
+            <div class="bx-threshold">
+              <span class="bx-tlabel">Sensitivity:</span>
+              <label class="bx-tfield">Min <input type="number" id="bx-min-count" class="ctrl-input compact-num" min="3" max="50" value="5"> msgs</label>
+              <label class="bx-tfield">Gap &le; <input type="number" id="bx-window-sec" class="ctrl-input compact-num" min="15" max="1800" value="120"> s</label>
+              <button type="button" id="bx-apply-threshold" class="btn btn-secondary btn-sm">Apply</button>
+              <button type="button" id="bx-timeline-toggle" class="btn btn-ghost btn-sm" aria-pressed="true">Hide Map</button>
+            </div>
+          </div>
+
+          <div class="bx-filter-row">
+            <select id="bx-filter-thread" class="ctrl-select compact" aria-label="Filter bursts by contact">
+              <option value="all">All contacts</option>
+            </select>
+            <select id="bx-filter-year" class="ctrl-select compact" aria-label="Filter bursts by year">
+              <option value="all">All years</option>
+            </select>
+            <select id="bx-filter-month" class="ctrl-select compact" aria-label="Filter bursts by month">
+              <option value="all">All months</option>
+            </select>
+            <select id="bx-filter-tod" class="ctrl-select compact" aria-label="Filter bursts by time window">
+              <option value="all">All time windows</option>
+            </select>
+            <select id="bx-filter-type" class="ctrl-select compact" aria-label="Filter bursts by pattern">
+              <option value="all">All patterns</option>
+              <option value="batch">Batch / queued?</option>
+              <option value="onesided">One-sided only</option>
+              <option value="twosided">Two-sided only</option>
+            </select>
+            <select id="bx-filter-cat" class="ctrl-select compact" aria-label="Filter bursts by signal category">
+              <option value="all">All signals</option>
+            </select>
+            <select id="bx-sort" class="ctrl-select compact" aria-label="Sort bursts">
+              <option value="oldest">Chronological &uarr;</option>
+              <option value="newest">Newest first &darr;</option>
+              <option value="largest">Largest burst first</option>
+              <option value="fastest">Fastest rate first</option>
+            </select>
+            <button type="button" id="bx-reset-filters" class="link-btn hidden">Reset</button>
+          </div>
+
+          <div id="bx-timeline-wrap" class="bx-timeline-wrap">
+            <div id="bx-timeline-chart" class="chart-box"></div>
+          </div>
+        </div>
+
+        <div class="bx-body">
+          <aside class="bx-list-pane" aria-label="Detected bursts list">
+            <div class="sidebar-header">
+              <span>Bursts</span>
+              <span id="bx-list-count" class="pill-count">0</span>
+            </div>
+            <div id="bx-list" class="bx-list"></div>
+          </aside>
+
+          <div class="bx-reader-pane" aria-label="Selected burst reader">
+            <div id="bx-reader-bar" class="bx-reader-bar hidden"></div>
+            <div id="bx-reader-meta" class="bx-reader-meta hidden"></div>
+            <div id="bx-reader-stream" class="bx-reader-stream"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Analytics -->
+    <section id="tab-analytics" class="tab-panel" role="tabpanel">
+      <div class="panel-scroll">
+        <div class="panel-container">
+          <div class="section-head">
+            <div>
+              <h2>Conversation Analytics</h2>
+              <p class="section-sub">Transparent, local metrics computed directly from your loaded export. Click charts or rows to jump into messages.</p>
+            </div>
+            <div class="scope-controls">
+              <select id="analytics-thread-filter" class="ctrl-select" aria-label="Scope analytics by contact">
+                <option value="all">All contacts</option>
+              </select>
+              <select id="analytics-year-filter" class="ctrl-select" aria-label="Scope analytics by year">
+                <option value="all">All years</option>
+              </select>
+              <select id="analytics-month-filter" class="ctrl-select" aria-label="Scope analytics by month">
+                <option value="all">All months</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="kpi-grid" class="kpi-grid"></div>
+
+          <div class="charts-grid">
+            <div class="card span-2">
+              <div class="card-head">
+                <h3>Daily Activity Timeline</h3>
+                <span class="card-meta" id="timeline-meta"></span>
+              </div>
+              <div id="chart-daily" class="chart-box"></div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <div>
+                  <h3>Time of Day Breakdown</h3>
+                  <span class="card-meta">Late night, morning, afternoon &amp; evening activity (click a window to filter)</span>
+                </div>
+                <button type="button" id="goto-tod-settings-btn" class="link-btn">Configure hours &rarr;</button>
+              </div>
+              <div id="chart-tod" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Time of Day Distribution</h3>
+                <span class="card-meta">00:00–23:59 local time</span>
+              </div>
+              <div id="chart-hourly" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Weekly Activity Heatmap</h3>
+                <span class="card-meta">Weekday &times; Hour</span>
+              </div>
+              <div id="chart-heatmap" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Thematic Signal Matches</h3>
+                <span class="card-meta">Rule-based, editable in Settings</span>
+              </div>
+              <div id="chart-categories" class="chart-box"></div>
+              <p class="disclaimer-note">Keyword matches highlight text patterns for review only — they do not establish intent, sentiment certainty, or legal conclusions.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Message Length Distribution</h3>
+                <span class="card-meta" id="avg-length-meta"></span>
+              </div>
+              <div id="chart-lengths" class="chart-box"></div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <h3>Top Words &amp; Phrases (English + Hinglish)</h3>
+                <div class="card-controls">
+                  <label class="inline-check"><input type="checkbox" id="opt-stopwords" checked> Exclude stopwords</label>
+                  <select id="opt-min-word-len" class="ctrl-select compact" aria-label="Minimum word length">
+                    <option value="2">2+ chars</option>
+                    <option value="3" selected>3+ chars</option>
+                    <option value="4">4+ chars</option>
+                  </select>
+                </div>
+              </div>
+              <div class="words-grid">
+                <div>
+                  <div class="subhead">Frequent Words <span class="muted">(click to search)</span></div>
+                  <div id="word-cloud" class="word-cloud"></div>
+                </div>
+                <div>
+                  <div class="subhead">Repeated 2-Word Phrases</div>
+                  <div id="bigram-list" class="bigram-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <h3>Contact Breakdown</h3>
+                <span class="card-meta" id="threads-table-meta"></span>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Contact</th>
+                      <th>Normalized Phone</th>
+                      <th>Raw Formats Found</th>
+                      <th class="num">Text SMS</th>
+                      <th class="num">Received</th>
+                      <th class="num">Sent</th>
+                      <th class="num">Missed Calls</th>
+                      <th class="num">Flagged</th>
+                      <th>Span</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analytics-threads-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <div>
+                  <h3>Rapid-Fire Burst Mode Windows</h3>
+                  <span class="card-meta" id="burst-criteria-meta"></span>
+                </div>
+                <button type="button" id="view-all-bursts-btn" class="btn btn-secondary btn-sm hidden">Filter all burst messages &rarr;</button>
+              </div>
+              <div id="bursts-tod-summary" class="chip-group" style="margin-bottom:10px"></div>
+              <div id="chart-burst-timeline" class="chart-box" style="margin-bottom:12px"></div>
+              <div id="bursts-list" class="compact-list burst-list-grid"></div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <h3>Longest Silence Gaps</h3>
+                <span class="card-meta">Gaps &ge; 6 hours</span>
+              </div>
+              <div id="gaps-list" class="compact-list"></div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <h3>Conversation Sessions</h3>
+                <span class="card-meta" id="sessions-meta"></span>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Session</th>
+                      <th>Start</th>
+                      <th>Duration</th>
+                      <th>Gap Before</th>
+                      <th class="num">Msgs</th>
+                      <th>Split (R/S)</th>
+                      <th>Initiator</th>
+                      <th>Signals</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="sessions-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Extractors -->
+    <section id="tab-extractors" class="tab-panel" role="tabpanel">
+      <div class="panel-scroll">
+        <div class="panel-container">
+          <div class="section-head">
+            <div>
+              <h2>Links, Carrier Alerts &amp; Entities</h2>
+              <p class="section-sub">Quickly review structured details extracted from message bodies, carrier notifications, and your annotations.</p>
+            </div>
+          </div>
+          <div id="extractor-subtabs" class="subtabs" role="tablist"></div>
+          <div id="extractor-content" class="card"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Settings -->
+    <section id="tab-settings" class="tab-panel" role="tabpanel">
+      <div class="panel-scroll">
+        <div class="panel-container">
+          <div class="section-head">
+            <div>
+              <h2>Settings &amp; Lexicon Rules</h2>
+              <p class="section-sub">Customize session grouping, burst thresholds, phone normalization, and editable keyword rules.</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-head"><h3>Parsing &amp; Detection</h3></div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Session split gap (minutes)</span>
+                  <select id="cfg-session-gap" class="ctrl-select">
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="60">60 minutes (default)</option>
+                    <option value="180">3 hours</option>
+                    <option value="360">6 hours</option>
+                    <option value="1440">24 hours</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Burst min messages</span>
+                  <input type="number" id="cfg-burst-count" class="ctrl-input" min="3" max="50" value="5">
+                </label>
+                <label class="field">
+                  <span>Burst window (seconds)</span>
+                  <input type="number" id="cfg-burst-window" class="ctrl-input" min="15" max="1800" value="120">
+                </label>
+              </div>
+              <label class="toggle-row spaced">
+                <input type="checkbox" id="cfg-normalize-phones" checked>
+                <span>Merge equivalent phone formats (e.g. <code>91…</code> and <code>+91…</code>)</span>
+              </label>
+              <div class="btn-row">
+                <button type="button" id="apply-settings-btn" class="btn btn-primary btn-sm">Apply &amp; Re-analyze</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>Dataset &amp; Integrity</h3></div>
+              <div id="dataset-info-panel" class="info-list"></div>
+              <div class="btn-row wrap">
+                <button type="button" id="export-notes-btn" class="btn btn-secondary btn-sm">Backup Notes (JSON)</button>
+                <button type="button" id="import-notes-btn" class="btn btn-secondary btn-sm">Restore Notes</button>
+                <button type="button" id="clear-notes-btn" class="btn btn-ghost btn-sm danger-text">Clear Saved Notes</button>
+              </div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <div>
+                  <h3>Time-of-Day Windows</h3>
+                  <span class="card-meta">Define when Late Night, Morning, Afternoon &amp; Evening start (supports overnight wrap-around like 23:00–05:00).</span>
+                </div>
+                <div class="card-controls">
+                  <button type="button" id="reset-tod-btn" class="btn btn-ghost btn-sm">Reset Defaults</button>
+                  <button type="button" id="save-tod-btn" class="btn btn-primary btn-sm">Save Hours &amp; Re-analyze</button>
+                </div>
+              </div>
+              <div class="form-grid tod-form-grid">
+                <label class="field">
+                  <span>Late Night starts</span>
+                  <select id="cfg-tod-latenight" class="ctrl-select"></select>
+                </label>
+                <label class="field">
+                  <span>Morning starts</span>
+                  <select id="cfg-tod-morning" class="ctrl-select"></select>
+                </label>
+                <label class="field">
+                  <span>Afternoon starts</span>
+                  <select id="cfg-tod-afternoon" class="ctrl-select"></select>
+                </label>
+                <label class="field">
+                  <span>Evening starts</span>
+                  <select id="cfg-tod-evening" class="ctrl-select"></select>
+                </label>
+              </div>
+              <div id="tod-preview-pills" class="tod-preview-grid"></div>
+              <div id="tod-validation-error" class="inline-error hidden" style="margin-top:8px;border-radius:6px;"></div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-head">
+                <div>
+                  <h3>Editable Keyword Categories</h3>
+                  <span class="card-meta">Comma-separated words or phrases. Append <code>*</code> for prefix matching (e.g. <code>jhooth*</code>).</span>
+                </div>
+                <div class="card-controls">
+                  <button type="button" id="reset-lexicon-btn" class="btn btn-ghost btn-sm">Reset Defaults</button>
+                  <button type="button" id="save-lexicon-btn" class="btn btn-primary btn-sm">Save &amp; Re-analyze</button>
+                </div>
+              </div>
+              <div id="lexicon-editor" class="lexicon-editor"></div>
+              <div class="field spaced-top">
+                <span>Extra custom stopwords (comma-separated, hidden from Word Frequency)</span>
+                <input type="text" id="cfg-custom-stopwords" class="ctrl-input" placeholder="e.g. dear, customer, team, msg">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="src/parser.js"></script>
+  <script src="src/analyzer.js"></script>
+  <script src="src/charts.js"></script>
+  <script src="src/demo-data.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

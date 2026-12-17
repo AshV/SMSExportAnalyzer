@@ -1,0 +1,35 @@
+Exported on 2026-12-16 19:52 with SMS Exporter android app https://smartpositive.com/sms-exporter
+
+
+DateTime,Direction,Contact,Phone,Content,Type
+2026-05-09 10:23:09,Received,Maya ✦,919876543210,"Dear Customer, You have 3 missed calls from +919876543210 The last missed call was at 09:29 AM on 09-May-2026 Thankyou, Team Jio.",SMS
+2026-05-10 20:03:12,Received,Maya ✦,+919876543210,"Deposit refund ka hisaab abhi tak pending hai
+
+Rental agreement me clearly likha tha ki 30 days me payment return hoga
+Please confirm status tonight",SMS
+2026-05-10 20:03:20,Received,Maya ✦,+919876543210,1.5 lakh security deposit me se ₹25000 deduct karna galat hai,SMS
+2026-05-10 20:03:20,Received,Maya ✦,+919876543210,"Repair bills share karo agar sahi proof hai to",SMS
+2026-05-10 20:03:21,Received,Maya ✦,+919876543210,Maine papa aur bhai ko bhi agreement bhej diya hai,SMS
+2026-05-10 20:03:21,Received,Maya ✦,+919876543210,Aisa lag raha hai bina wajah drama create ho raha hai,SMS
+2026-05-10 20:03:22,Received,Maya ✦,+919876543210,Kal subah lawyer se legal notice draft karwana padega,SMS
+2026-05-10 20:03:22,Received,Maya ✦,+919876543210,https://example.com/rental-checklist?ref=deposit-2026,SMS
+2026-05-10 20:04:05,Sent,Maya ✦,+919876543210,"Sorry for the delay, I was travelling with family today.",SMS
+2026-05-10 20:05:18,Sent,Maya ✦,+919876543210,"Painting and plumbing bills totals ₹24,800 — sending PDF copy shortly. Let us talk calmly and solve this.",SMS
+2026-05-10 20:07:40,Received,Maya ✦,+919876543210,"Theek hai, ""before-and-after"" photos bhi bhej dena please",SMS
+2026-05-10 23:52:10,Received,Maya ✦,+919876543210,Abhi tak email nahi mila mujhe,SMS
+2026-05-11 00:08:14,Received,Maya ✦,+919876543210,Please check spam folder or resend tonight,SMS
+2026-05-11 00:10:02,Received,Maya ✦,+919876543210,Wait karke thak gayi hu trust issues ho rahe hain ab,SMS
+2026-05-11 00:11:30,Sent,Maya ✦,+919876543210,Resent the invoice PDF just now. Please confirm receipt tomorrow morning.,SMS
+2026-05-11 00:12:45,Received,Maya ✦,+919876543210,Got it. Thank you for sending the receipts.,SMS
+2026-05-14 09:15:00,Received,Rohan,+919123456789,"Hey! Can we meet near the metro station around 6 PM?",SMS
+2026-05-14 09:18:22,Sent,Rohan,+919123456789,"Sure, works for me. Bringing the spare laptop charger.",SMS
+2026-05-14 17:45:10,Received,Rohan,919123456789,"Dear Customer, You have 2 missed calls from +919123456789 The last missed call was at 05:42 PM on 14-May-2026 Thankyou, Team Jio.",SMS
+2026-05-14 17:49:05,Sent,Rohan,+919123456789,"Missed your call while driving — reaching in 10 mins.",SMS
+2026-05-27 16:02:08,Received,Maya ✦,+919876543210,"Updated statement review kar liya
+
+Sab clear hai ab, thank you for resolving this respectfully
+Bank transfer receipt mail kar dena jab complete ho",SMS
+2026-05-27 16:05:10,Sent,Maya ✦,+919876543210,"Transfer initiated via NEFT. Reference #NEFT20260527. Thank you for your patience.",SMS
+2026-05-27 16:12:42,Received,Maya ✦,+919876543210,Received! Wishing you and your family all the best.,SMS
+2026-10-20 00:37:17,Received,Maya ✦,919876543210,"Dear Customer, You have 2 missed calls from +919876543210 The last missed call was at 12:34 AM on 20-Oct-2026 Thankyou, Team Jio.",SMS
+2026-12-09 09:28:10,Received,Rohan,919123456789,"Dear Customer, You have 4 missed calls from +919123456789 The last missed call was at 08:57 AM on 09-Dec-2026 Thankyou, Team Jio.",SMS

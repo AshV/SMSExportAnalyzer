@@ -1,0 +1,6 @@
+# Keep personal SMS exports out of version control
+*.csv
+!examples/demo_sms_export.csv
+local_data/
+.DS_Store
+node_modules/
