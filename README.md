@@ -32,6 +32,7 @@ All parsing, search, analytics, and report generation run **100% locally in your
 - **Interactive Analytics (`src/analyzer.js` & `src/charts.js`)**
   - KPIs: total records, text vs carrier alerts, received/sent split, total missed calls, active days & streak, late-night share, rapid-fire bursts (including possible queued/batch delivery detection), longest silence gap, and median reply latency.
   - Clickable SVG charts: **Daily Activity Timeline**, **Hourly Distribution**, **7×24 Heatmap**, **Thematic Signal Breakdown**, and **Message Length Distribution**.
+  - **Signals by Direction (`Received` vs `Sent`)**: compares unique messages and per-side rates (`%` of each side's own text messages) across Profanity, Slurs, Abuse, Threats, and other categories — plus directional `R / S` splits in **Thematic Signal Matches**, **Contact Breakdown**, and **Burst Explorer**, with one-click filtering to inspect verbatim context.
   - **9 editable thematic signal categories** (`Profanity / Explicit`, `Slurs & Dehumanizing`, `Personal Abuse / Insults`, `Threat / Harm / Curses`, `Legal / Police`, `Money / Assets`, `Trust / Accusation`, `Family / Personal`, `Calm / Constructive`) covering English, Hinglish, and common spelling variants symmetrically across both `Received` and `Sent` messages.
   - **English + Hinglish (Romanized Hindi) + Devanagari Hindi** tokenization, stopword filtering, top words, and repeated 2-word phrases.
   - Contact breakdown, burst list, silence gap list, and clickable conversation sessions table.

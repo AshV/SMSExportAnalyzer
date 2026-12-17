@@ -327,7 +327,7 @@
   }
 
   /**
-   * Renders interactive horizontal bar chart for thematic categories.
+   * Renders interactive horizontal bar chart for thematic categories, stacked by Received vs Sent.
    */
   function renderCategoryBars(container, categories, totalTextMessages, options) {
     options = options || {};
@@ -336,24 +336,193 @@
 
     var html = '<div class="hbar-list">';
     categories.forEach(function (c) {
-      var pct = Math.round((c.count / maxVal) * 100);
+      var recv = c.received || 0;
+      var sent = c.sent || 0;
+      var other = Math.max(0, c.count - recv - sent);
+      var recvW = Math.round((recv / maxVal) * 1000) / 10;
+      var sentW = Math.round((sent / maxVal) * 1000) / 10;
+      var otherW = Math.round((other / maxVal) * 1000) / 10;
       var share = totalTextMessages ? Math.round((c.count / totalTextMessages) * 100) : 0;
       var hex = CATEGORY_HEX[c.color] || '#4f46e5';
       html +=
-        '<button type="button" class="hbar-item" data-cat="' + esc(c.id) + '" title="' + esc(c.description || '') + '">' +
+        '<div class="hbar-row" data-cat-row="' + esc(c.id) + '">' +
           '<div class="hbar-meta">' +
-            '<span class="hbar-label"><i class="hbar-dot" style="background:' + hex + '"></i>' + esc(c.label) + '</span>' +
-            '<span class="hbar-val"><strong>' + c.count + '</strong> <small>(' + share + '%)</small></span>' +
+            '<button type="button" class="hbar-main" data-cat="' + esc(c.id) + '" title="' + esc(c.description || '') + '">' +
+              '<span class="hbar-label"><i class="hbar-dot" style="background:' + hex + '"></i>' + esc(c.label) + '</span>' +
+            '</button>' +
+            '<span class="hbar-split-btns">' +
+              '<button type="button" class="dir-pill-btn recv" data-cat-dir="Received" data-cat="' + esc(c.id) + '"' + (recv ? '' : ' disabled') + ' title="View ' + recv + ' Received messages matching ' + esc(c.label) + '">R:' + recv + '</button>' +
+              '<button type="button" class="dir-pill-btn sent" data-cat-dir="Sent" data-cat="' + esc(c.id) + '"' + (sent ? '' : ' disabled') + ' title="View ' + sent + ' Sent messages matching ' + esc(c.label) + '">S:' + sent + '</button>' +
+              '<span class="hbar-val"><strong>' + c.count + '</strong> <small>(' + share + '%)</small></span>' +
+            '</span>' +
           '</div>' +
-          '<div class="hbar-track"><div class="hbar-fill" style="width:' + pct + '%;background:' + hex + '"></div></div>' +
-        '</button>';
+          '<button type="button" class="hbar-track stacked" data-cat="' + esc(c.id) + '" title="' + esc(c.label + ' — Received: ' + recv + ', Sent: ' + sent + '. Click to view all.') + '">' +
+            (recvW > 0 ? '<span class="hbar-fill-seg hbar-fill-recv" style="width:' + recvW + '%"></span>' : '') +
+            (sentW > 0 ? '<span class="hbar-fill-seg hbar-fill-sent" style="width:' + sentW + '%"></span>' : '') +
+            (otherW > 0 ? '<span class="hbar-fill-seg hbar-fill-other" style="width:' + otherW + '%"></span>' : '') +
+          '</button>' +
+        '</div>';
     });
-    html += '</div>';
+    html += '</div>' +
+      '<div class="chart-legend">' +
+        '<span><i class="dot dot-received"></i>Received</span>' +
+        '<span><i class="dot dot-sent"></i>Sent</span>' +
+        '<span class="legend-hint">Click R or S pill to filter by side</span>' +
+      '</div>';
     container.innerHTML = html;
 
-    container.querySelectorAll('.hbar-item').forEach(function (el) {
+    container.querySelectorAll('[data-cat]:not([data-cat-dir])').forEach(function (el) {
       el.addEventListener('click', function () {
         if (options.onSelectCategory) options.onSelectCategory(el.getAttribute('data-cat'));
+      });
+    });
+    container.querySelectorAll('[data-cat-dir]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var dir = btn.getAttribute('data-cat-dir');
+        var cid = btn.getAttribute('data-cat');
+        if (options.onSelectDirectionCategory) options.onSelectDirectionCategory(dir, cid);
+        else if (options.onSelectCategory) options.onSelectCategory(cid);
+      });
+    });
+  }
+
+  function formatRatio(val) {
+    return val >= 10 ? String(Math.round(val)) : val.toFixed(1);
+  }
+
+  function rateBadgeHtml(recvPct, sentPct, recvCount, sentCount) {
+    if (!recvCount && !sentCount) return '<span class="rate-badge">—</span>';
+    if (recvCount > 0 && !sentCount) return '<span class="rate-badge recv">Received only</span>';
+    if (sentCount > 0 && !recvCount) return '<span class="rate-badge sent">Sent only</span>';
+    if (!recvPct || !sentPct) return '<span class="rate-badge">—</span>';
+    var ratio = recvPct / sentPct;
+    if (ratio >= 1.15) return '<span class="rate-badge recv">' + formatRatio(ratio) + '&times; R</span>';
+    var inv = sentPct / recvPct;
+    if (inv >= 1.15) return '<span class="rate-badge sent">' + formatRatio(inv) + '&times; S</span>';
+    return '<span class="rate-badge">Similar</span>';
+  }
+
+  /**
+   * Renders a neutral side-by-side directional breakdown (Received vs Sent) for profanity, slurs, abuse, threats, and other signals.
+   */
+  function renderDirectionalBreakdown(container, dirSummary, options) {
+    options = options || {};
+    if (!dirSummary || !dirSummary.categories) return emptyState(container, 'No directional data');
+
+    var rAdv = dirSummary.receivedAdverse || 0;
+    var sAdv = dirSummary.sentAdverse || 0;
+    var advTotal = rAdv + sAdv + (dirSummary.otherAdverse || 0);
+    var rAdvShare = advTotal ? Math.round((rAdv / advTotal) * 100) : 0;
+    var sAdvShare = advTotal ? Math.round((sAdv / advTotal) * 100) : 0;
+    var rText = dirSummary.receivedText || 0;
+    var sText = dirSummary.sentText || 0;
+    var totalText = rText + sText + (dirSummary.otherText || 0);
+    var rVolPct = totalText ? Math.round((rText / totalText) * 100) : 0;
+    var sVolPct = totalText ? Math.round((sText / totalText) * 100) : 0;
+
+    var balanceText = 'No abuse/threat matches';
+    var balanceSub = 'Volume split: ' + rText + ' Received (' + rVolPct + '%) vs ' + sText + ' Sent (' + sVolPct + '%)';
+    if (advTotal > 0) {
+      if (rAdv > 0 && sAdv === 0) {
+        balanceText = 'Received only (' + rAdv + ' of ' + advTotal + ')';
+      } else if (sAdv > 0 && rAdv === 0) {
+        balanceText = 'Sent only (' + sAdv + ' of ' + advTotal + ')';
+      } else {
+        var rRatio = (dirSummary.sentAdversePct > 0) ? (dirSummary.receivedAdversePct / dirSummary.sentAdversePct) : 0;
+        var sRatio = (dirSummary.receivedAdversePct > 0) ? (dirSummary.sentAdversePct / dirSummary.receivedAdversePct) : 0;
+        if (rRatio >= 1.15) {
+          balanceText = formatRatio(rRatio) + '&times; higher rate in Received';
+        } else if (sRatio >= 1.15) {
+          balanceText = formatRatio(sRatio) + '&times; higher rate in Sent';
+        } else {
+          balanceText = 'Similar per-message rate';
+        }
+      }
+      balanceSub = 'Share of abuse/threat msgs: ' + rAdvShare + '% Recv / ' + sAdvShare + '% Sent';
+    }
+
+    var adverseRows = dirSummary.categories.filter(function (c) { return c.isAdverse; });
+    var otherRows = dirSummary.categories.filter(function (c) { return !c.isAdverse; });
+
+    function buildRows(list) {
+      return list.map(function (c) {
+        var hex = CATEGORY_HEX[c.color] || '#4f46e5';
+        var rCell = c.received
+          ? '<button type="button" class="dir-count-btn recv" data-dir-filter="Received" data-cat-filter="' + esc(c.id) + '" title="View Received messages matching ' + esc(c.label) + '"><strong>' + c.received + '</strong> <small>(' + c.receivedPct + '%)</small></button>'
+          : '<span class="muted">0 <small>(0%)</small></span>';
+        var sCell = c.sent
+          ? '<button type="button" class="dir-count-btn sent" data-dir-filter="Sent" data-cat-filter="' + esc(c.id) + '" title="View Sent messages matching ' + esc(c.label) + '"><strong>' + c.sent + '</strong> <small>(' + c.sentPct + '%)</small></button>'
+          : '<span class="muted">0 <small>(0%)</small></span>';
+        var totCell = c.count
+          ? '<button type="button" class="dir-count-btn" data-dir-filter="all" data-cat-filter="' + esc(c.id) + '" title="View all messages matching ' + esc(c.label) + '">' + c.count + '</button>'
+          : '<span class="muted">0</span>';
+        return (
+          '<tr>' +
+            '<td><span class="hbar-label"><i class="hbar-dot" style="background:' + hex + '"></i>' + esc(c.label) + '</span></td>' +
+            '<td class="num">' + totCell + '</td>' +
+            '<td class="num">' + rCell + '</td>' +
+            '<td class="num">' + sCell + '</td>' +
+            '<td class="dir-share-cell">' +
+              '<div class="dir-mini-bar" title="Share of hits — Received: ' + c.receivedShare + '%, Sent: ' + c.sentShare + '%">' +
+                '<div class="hbar-fill-recv" style="width:' + c.receivedShare + '%"></div>' +
+                '<div class="hbar-fill-sent" style="width:' + c.sentShare + '%"></div>' +
+              '</div>' +
+              '<span class="dir-share-text">' + c.receivedShare + '% / ' + c.sentShare + '%</span>' +
+            '</td>' +
+            '<td class="num">' + rateBadgeHtml(c.receivedPct, c.sentPct, c.received, c.sent) + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+
+    var html =
+      '<div class="dir-summary-grid">' +
+        '<button type="button" class="dir-summary-card dir-card-recv" data-dir-filter="Received" data-cat-filter="adverse"' + (rAdv ? '' : ' disabled') + '>' +
+          '<div class="dir-card-label"><i class="dot dot-received"></i>Received — Abuse / Threat</div>' +
+          '<div class="dir-card-value">' + rAdv + ' <small>msgs (' + dirSummary.receivedAdversePct + '% of Recv)</small></div>' +
+          '<div class="dir-card-sub">Out of ' + rText + ' received text msgs &middot; ' + dirSummary.receivedFlagged + ' any signal (' + dirSummary.receivedFlaggedPct + '%)</div>' +
+        '</button>' +
+        '<button type="button" class="dir-summary-card dir-card-sent" data-dir-filter="Sent" data-cat-filter="adverse"' + (sAdv ? '' : ' disabled') + '>' +
+          '<div class="dir-card-label"><i class="dot dot-sent"></i>Sent — Abuse / Threat</div>' +
+          '<div class="dir-card-value">' + sAdv + ' <small>msgs (' + dirSummary.sentAdversePct + '% of Sent)</small></div>' +
+          '<div class="dir-card-sub">Out of ' + sText + ' sent text msgs &middot; ' + dirSummary.sentFlagged + ' any signal (' + dirSummary.sentFlaggedPct + '%)</div>' +
+        '</button>' +
+        '<div class="dir-summary-card dir-card-balance static">' +
+          '<div class="dir-card-label">Per-Message Rate Comparison</div>' +
+          '<div class="dir-card-value balance">' + balanceText + '</div>' +
+          '<div class="dir-card-sub">' + esc(balanceSub) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="table-scroll" style="margin-top:12px">' +
+        '<table class="data-table dir-signal-table">' +
+          '<thead>' +
+            '<tr>' +
+              '<th>Signal Category</th>' +
+              '<th class="num">Total</th>' +
+              '<th class="num">Received (% of Recv)</th>' +
+              '<th class="num">Sent (% of Sent)</th>' +
+              '<th>Hit Share (R / S)</th>' +
+              '<th class="num">Rate Ratio</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' +
+            (adverseRows.length
+              ? '<tr class="dir-group-row"><td colspan="6">Profanity, Slurs, Abuse &amp; Threats</td></tr>' + buildRows(adverseRows)
+              : '') +
+            (otherRows.length
+              ? '<tr class="dir-group-row"><td colspan="6">Other Thematic Signals (Context)</td></tr>' + buildRows(otherRows)
+              : '') +
+          '</tbody>' +
+        '</table>' +
+      '</div>';
+
+    container.innerHTML = html;
+
+    container.querySelectorAll('[data-dir-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!options.onFilter) return;
+        options.onFilter(btn.getAttribute('data-dir-filter'), btn.getAttribute('data-cat-filter'));
       });
     });
   }
@@ -530,6 +699,7 @@
     renderBurstTimeline: renderBurstTimeline,
     renderHeatmap: renderHeatmap,
     renderCategoryBars: renderCategoryBars,
+    renderDirectionalBreakdown: renderDirectionalBreakdown,
     renderLengthBuckets: renderLengthBuckets
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -265,7 +265,46 @@ async function runTests() {
   assert.ok(synthAnalysis.topWords.some(w => w.word === 'सही' || w.word === 'बात'), 'Devanagari content words appear in topWords');
   assert.ok(!synthAnalysis.topWords.some(w => w.word === 'और' || w.word === 'नहीं'), 'Devanagari stopwords excluded');
 
-  console.log('PASS: All 17 parser, analyzer, lexicon, Devanagari, time-of-day, burst mode, security, redaction, and export test groups succeeded.');
+  // 18. Verify directional Received vs Sent signal attribution, unique adverse counts, thread & burst splits
+  const dirCsv = [
+    'DateTime,Direction,Contact,Phone,Content,Type',
+    '2026-04-01 10:00:00,Received,Beta,+919800000021,"randi kutta ghatiya",SMS',
+    '2026-04-01 10:00:10,Received,Beta,+919800000021,"chutiya",SMS',
+    '2026-04-01 10:00:20,Received,Beta,+919800000021,"hello there",SMS',
+    '2026-04-01 10:00:30,Received,Beta,+919800000021,"okay fine",SMS',
+    '2026-04-01 10:00:40,Sent,Beta,+919800000021,"pagal",SMS',
+    '2026-04-01 10:00:50,Sent,Beta,+919800000021,"please stop",SMS'
+  ].join('\n');
+  const dirParsed = P.parseSmsCsv(dirCsv, { fileName: 'synthetic_dir.csv' });
+  const dirAnalysis = A.analyzeMessages(dirParsed.messages, { burstMinCount: 5, burstWindowSeconds: 120 });
+  const ds = dirAnalysis.directionalSummary;
+
+  assert.strictEqual(ds.receivedText, 4);
+  assert.strictEqual(ds.sentText, 2);
+  // msg 0 hits profanity + slurs + abuse, msg 1 hits profanity => unique Received adverse msgs = 2 (NOT 4!)
+  assert.strictEqual(ds.receivedAdverse, 2, 'Unique Received adverse messages must not double-count multi-category hits');
+  assert.strictEqual(ds.sentAdverse, 1, 'Unique Sent adverse messages counted accurately');
+  assert.strictEqual(ds.adverseTotal, 3);
+  assert.strictEqual(ds.receivedAdversePct, 50, '2 of 4 Received = 50%');
+  assert.strictEqual(ds.sentAdversePct, 50, '1 of 2 Sent = 50%');
+
+  dirAnalysis.categories.forEach(c => {
+    assert.strictEqual(c.received + c.sent + c.other, c.count, `Category ${c.id} directional counts sum to total`);
+  });
+  const profCat = dirAnalysis.categories.find(c => c.id === 'profanity');
+  assert.strictEqual(profCat.received, 2);
+  assert.strictEqual(profCat.sent, 0);
+  assert.strictEqual(profCat.receivedShare, 100);
+  assert.strictEqual(profCat.sentShare, 0);
+
+  assert.strictEqual(dirAnalysis.threads[0].receivedAdverse, 2);
+  assert.strictEqual(dirAnalysis.threads[0].sentAdverse, 1);
+  assert.strictEqual(dirAnalysis.bursts.length, 1);
+  assert.strictEqual(dirAnalysis.bursts[0].receivedAdverse, 2);
+  assert.strictEqual(dirAnalysis.bursts[0].sentAdverse, 1);
+  assert.strictEqual(dirAnalysis.bursts[0].isAdverse, true);
+
+  console.log('PASS: All 18 parser, analyzer, directional split, lexicon, Devanagari, time-of-day, burst mode, security, redaction, and export test groups succeeded.');
 }
 
 runTests().catch(err => {

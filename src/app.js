@@ -546,6 +546,8 @@
         if (!meta) return false;
         if (f.category === 'any') {
           if (!meta.isFlagged) return false;
+        } else if (f.category === 'adverse') {
+          if (!meta.isAdverse) return false;
         } else {
           var hasCat = meta.categories.some(function (c) { return c.id === f.category; });
           if (!hasCat) return false;
@@ -601,6 +603,7 @@
     if (f.hourExact !== null) parts.push('Hour ' + String(f.hourExact).padStart(2, '0') + ':00');
     if (f.weekdayExact !== null) parts.push(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][f.weekdayExact]);
     if (f.category === 'any') parts.push('Any signal');
+    else if (f.category === 'adverse') parts.push('Abuse / Threat (any)');
     else if (f.category !== 'all') {
       var cat = state.config.categories.find(function (c) { return c.id === f.category; });
       if (cat) parts.push(cat.label);
@@ -749,10 +752,12 @@
     var cats = state.analysis.categories;
     var activeCat = state.filters.category;
     var flaggedTotal = state.analysis.summary.flaggedCount;
+    var adverseTotal = state.analysis.summary.adverseCount || 0;
 
     var html =
       '<button type="button" class="chip-btn ' + (activeCat === 'all' ? 'active' : '') + '" data-cat="all">All</button>' +
-      '<button type="button" class="chip-btn ' + (activeCat === 'any' ? 'active' : '') + '" data-cat="any">Any Signal (' + flaggedTotal + ')</button>';
+      '<button type="button" class="chip-btn ' + (activeCat === 'any' ? 'active' : '') + '" data-cat="any">Any Signal (' + flaggedTotal + ')</button>' +
+      '<button type="button" class="chip-btn ' + (activeCat === 'adverse' ? 'active' : '') + '" data-cat="adverse" title="Unique messages matching Profanity, Slurs, Abuse, or Threat">Abuse/Threat (' + adverseTotal + ')</button>';
 
     cats.forEach(function (c) {
       var hex = C.CATEGORY_HEX[c.color] || '#4f46e5';
@@ -1255,7 +1260,8 @@
       if (bf.pattern === 'onesided' && !b.oneSided) return false;
       if (bf.pattern === 'twosided' && b.oneSided) return false;
       if (bf.category === 'any' && !b.isFlagged) return false;
-      if (bf.category !== 'all' && bf.category !== 'any') {
+      if (bf.category === 'adverse' && !b.isAdverse) return false;
+      if (bf.category !== 'all' && bf.category !== 'any' && bf.category !== 'adverse') {
         if (!b.categories.some(function (c) { return c.id === bf.category; })) return false;
       }
       return true;
@@ -1307,7 +1313,7 @@
     $('bx-filter-type').value = bf.pattern;
 
     var catSel = $('bx-filter-cat');
-    catSel.innerHTML = '<option value="all">All signals</option><option value="any">Any flagged signal</option>' +
+    catSel.innerHTML = '<option value="all">All signals</option><option value="adverse">Any abuse / threat</option><option value="any">Any flagged signal</option>' +
       state.analysis.categories.map(function (c) {
         return '<option value="' + esc(c.id) + '">' + esc(c.label) + '</option>';
       }).join('');
@@ -1379,6 +1385,9 @@
             (b.oneSided ? '<span class="mini-pill onesided">One-sided</span>' : '') +
           '</div>' +
           '<div class="thread-bar" style="margin-top:3px"><div class="thread-bar-r" style="width:' + recvPct + '%"></div><div class="thread-bar-s" style="width:' + sentPct + '%"></div></div>' +
+          ((b.receivedAdverse || b.sentAdverse)
+            ? '<div class="bx-item-sub" style="margin-top:2px"><span class="muted">Abuse/Threat:</span><span class="mono"><strong>' + b.receivedAdverse + 'R</strong> / <strong>' + b.sentAdverse + 'S</strong></span></div>'
+            : '') +
           (sigHtml ? '<div class="bx-item-chips">' + sigHtml + '</div>' : '') +
           (b.sampleText ? '<div class="burst-sample">“' + esc(mask.maskText(b.sampleText)) + '”</div>' : '') +
         '</button>'
@@ -1425,6 +1434,9 @@
       '<span class="bx-meta-item">Window: <strong>' + esc(selBurst.timeOfDayLabel || '—') + '</strong></span>' +
       '<span class="bx-meta-item">Pace: <strong>' + selBurst.ratePerMin + '/min</strong> (' + esc(selBurst.spanLabel) + ')</span>' +
       '<span class="bx-meta-item">Split: <strong>' + selBurst.received + 'R / ' + selBurst.sent + 'S</strong></span>' +
+      ((selBurst.receivedAdverse || selBurst.sentAdverse)
+        ? '<span class="bx-meta-item">Abuse/Threat: <strong>' + selBurst.receivedAdverse + 'R / ' + selBurst.sentAdverse + 'S</strong></span>'
+        : '') +
       '<span class="bx-meta-item">Gap before: <strong>' + esc(selBurst.gapBeforeLabel) + '</strong></span>' +
       (selBurst.possibleBatchDelivery ? '<span class="mini-pill burst">Batch/queued? (' + selBurst.sameSecPairs + ' pairs &le;1s)</span>' : '') +
       (catSummary ? '<span class="bx-meta-item">' + catSummary + '</span>' : '');
@@ -1738,19 +1750,35 @@
       }
     });
 
+    function openFilteredFromAnalytics(dir, catId) {
+      state.filters = defaultFilters();
+      if (state.analyticsScopeThread !== 'all') state.filters.threadKey = state.analyticsScopeThread;
+      if (state.analyticsScopeYear !== 'all') state.filters.year = state.analyticsScopeYear;
+      if (state.analyticsScopeMonth !== 'all') state.filters.month = state.analyticsScopeMonth;
+      state.filters.direction = dir || 'all';
+      state.filters.category = catId || 'all';
+      $('search-input').value = '';
+      $('filter-direction').value = state.filters.direction;
+      switchTab('conversation');
+      renderThreadSidebar();
+      renderTimeFilterOptions();
+      renderYearMonthFilters();
+      renderCategoryChips();
+      renderConversationView();
+    }
+
+    C.renderDirectionalBreakdown($('chart-directional'), data.directionalSummary, {
+      onFilter: function (dir, catId) {
+        openFilteredFromAnalytics(dir, catId);
+      }
+    });
+
     C.renderCategoryBars($('chart-categories'), data.categories, s.textMessages, {
       onSelectCategory: function (catId) {
-        state.filters = defaultFilters();
-        if (state.analyticsScopeThread !== 'all') state.filters.threadKey = state.analyticsScopeThread;
-        if (state.analyticsScopeYear !== 'all') state.filters.year = state.analyticsScopeYear;
-        if (state.analyticsScopeMonth !== 'all') state.filters.month = state.analyticsScopeMonth;
-        state.filters.category = catId;
-        switchTab('conversation');
-        renderThreadSidebar();
-        renderTimeFilterOptions();
-        renderYearMonthFilters();
-        renderCategoryChips();
-        renderConversationView();
+        openFilteredFromAnalytics('all', catId);
+      },
+      onSelectDirectionCategory: function (dir, catId) {
+        openFilteredFromAnalytics(dir, catId);
       }
     });
 
@@ -1803,6 +1831,14 @@
     // Contact breakdown table
     $('analytics-threads-body').innerHTML = state.analysis.threads.map(function (t) {
       var raws = t.rawPhoneList.map(function (p) { return mask.maskPhone(p); }).join(', ');
+      var rAdv = t.receivedAdverse || 0;
+      var sAdv = t.sentAdverse || 0;
+      var advCell = (rAdv || sAdv)
+        ? '<span class="hbar-split-btns" style="justify-content:flex-end">' +
+            '<button type="button" class="dir-pill-btn recv" data-thread-adv="' + esc(t.threadKey) + '" data-thread-dir="Received"' + (rAdv ? '' : ' disabled') + ' title="View ' + rAdv + ' Received abuse/threat messages">R:' + rAdv + '</button>' +
+            '<button type="button" class="dir-pill-btn sent" data-thread-adv="' + esc(t.threadKey) + '" data-thread-dir="Sent"' + (sAdv ? '' : ' disabled') + ' title="View ' + sAdv + ' Sent abuse/threat messages">S:' + sAdv + '</button>' +
+          '</span>'
+        : '<span class="muted">0 / 0</span>';
       return (
         '<tr data-open-thread="' + esc(t.threadKey) + '">' +
           '<td><strong>' + esc(mask.maskName(t.label)) + '</strong></td>' +
@@ -1812,15 +1848,35 @@
           '<td class="num">' + t.received + '</td>' +
           '<td class="num">' + t.sent + '</td>' +
           '<td class="num">' + t.missedCalls + '</td>' +
+          '<td class="num">' + advCell + '</td>' +
           '<td class="num">' + t.flagged + '</td>' +
           '<td style="white-space:nowrap">' + esc(t.firstDate) + ' – ' + esc(t.lastDate) + '</td>' +
         '</tr>'
       );
     }).join('');
+    $('analytics-threads-body').querySelectorAll('[data-thread-adv]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.filters = defaultFilters();
+        state.filters.threadKey = btn.getAttribute('data-thread-adv');
+        state.filters.direction = btn.getAttribute('data-thread-dir');
+        state.filters.category = 'adverse';
+        $('search-input').value = '';
+        $('filter-direction').value = state.filters.direction;
+        switchTab('conversation');
+        renderThreadSidebar();
+        renderTimeFilterOptions();
+        renderYearMonthFilters();
+        renderCategoryChips();
+        renderConversationView();
+      });
+    });
     $('analytics-threads-body').querySelectorAll('[data-open-thread]').forEach(function (tr) {
       tr.addEventListener('click', function () {
         state.filters = defaultFilters();
         state.filters.threadKey = tr.getAttribute('data-open-thread');
+        $('search-input').value = '';
+        $('filter-direction').value = 'all';
         switchTab('conversation');
         renderThreadSidebar();
         renderConversationView();

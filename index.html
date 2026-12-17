@@ -435,6 +435,17 @@
               <div id="chart-heatmap" class="chart-box"></div>
             </div>
 
+            <div class="card span-2">
+              <div class="card-head">
+                <div>
+                  <h3>Signals by Direction (Received vs Sent)</h3>
+                  <span class="card-meta">Unique messages and % of each side's own text messages &middot; click any count to inspect verbatim messages</span>
+                </div>
+              </div>
+              <div id="chart-directional" class="chart-box"></div>
+              <p class="disclaimer-note">Counts show keyword matches in each direction neutrally. Per-side rates adjust for uneven message volume; always click through to check context (such as quoted or repeated text).</p>
+            </div>
+
             <div class="card">
               <div class="card-head">
                 <h3>Thematic Signal Matches</h3>
@@ -492,6 +503,7 @@
                       <th class="num">Received</th>
                       <th class="num">Sent</th>
                       <th class="num">Missed Calls</th>
+                      <th class="num" title="Unique messages matching Profanity, Slurs, Abuse, or Threat (Received / Sent)">Abuse/Threat (R / S)</th>
                       <th class="num">Flagged</th>
                       <th>Span</th>
                     </tr>

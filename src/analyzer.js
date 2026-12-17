@@ -268,6 +268,16 @@
     'kothe', 'badchal*', 'neech*', 'haiwan*'
   ];
 
+  var ADVERSE_CATEGORY_IDS = ['profanity', 'slurs', 'abuse', 'threat'];
+
+  function isAdverseCategory(id) {
+    return ADVERSE_CATEGORY_IDS.indexOf(id) !== -1;
+  }
+
+  function roundPct1(num, den) {
+    return den ? Math.round((num / den) * 1000) / 10 : 0;
+  }
+
   function cloneCategories(categories) {
     return (categories || DEFAULT_CATEGORIES).map(function (c) {
       return {
@@ -678,7 +688,17 @@
     var messageMeta = {};
     var categoryTotals = {};
     categories.forEach(function (c) {
-      categoryTotals[c.id] = { id: c.id, label: c.label, color: c.color, count: 0, description: c.description };
+      categoryTotals[c.id] = {
+        id: c.id,
+        label: c.label,
+        color: c.color,
+        description: c.description,
+        isAdverse: isAdverseCategory(c.id),
+        count: 0,
+        received: 0,
+        sent: 0,
+        other: 0
+      };
     });
 
     var dailyMap = {};
@@ -711,6 +731,12 @@
     var multilineCount = 0;
     var lateNightCount = 0;
     var flaggedMessageCount = 0;
+    var receivedFlaggedCount = 0;
+    var sentFlaggedCount = 0;
+    var otherFlaggedCount = 0;
+    var receivedAdverseCount = 0;
+    var sentAdverseCount = 0;
+    var otherAdverseCount = 0;
     var urlMessageCount = 0;
 
     var lengthBuckets = [
@@ -748,10 +774,13 @@
       var isLateNight = timeBand === 'latenight';
       var isUrlMsg = entities.urls.length > 0;
 
+      var hasAdverse = cats.some(function (c) { return isAdverseCategory(c.id); });
+
       messageMeta[m.id] = {
         categories: cats,
         entities: entities,
         isFlagged: cats.length > 0,
+        isAdverse: hasAdverse,
         timeOfDay: timeBand,
         isLateNight: isLateNight,
         hasUrl: isUrlMsg,
@@ -777,6 +806,10 @@
           alerts: 0,
           missedCalls: 0,
           flagged: 0,
+          receivedFlagged: 0,
+          sentFlagged: 0,
+          receivedAdverse: 0,
+          sentAdverse: 0,
           urls: 0,
           lateNight: 0,
           firstTs: m.timestamp,
@@ -843,8 +876,33 @@
         if (cats.length) {
           flaggedMessageCount++;
           th.flagged++;
+          if (m.direction === 'Received') {
+            receivedFlaggedCount++;
+            th.receivedFlagged++;
+          } else if (m.direction === 'Sent') {
+            sentFlaggedCount++;
+            th.sentFlagged++;
+          } else {
+            otherFlaggedCount++;
+          }
+          if (hasAdverse) {
+            if (m.direction === 'Received') {
+              receivedAdverseCount++;
+              th.receivedAdverse++;
+            } else if (m.direction === 'Sent') {
+              sentAdverseCount++;
+              th.sentAdverse++;
+            } else {
+              otherAdverseCount++;
+            }
+          }
           cats.forEach(function (c) {
-            if (categoryTotals[c.id]) categoryTotals[c.id].count++;
+            var bucket = categoryTotals[c.id];
+            if (!bucket) return;
+            bucket.count++;
+            if (m.direction === 'Received') bucket.received++;
+            else if (m.direction === 'Sent') bucket.sent++;
+            else bucket.other++;
           });
         }
 
@@ -1075,6 +1133,10 @@
           var bSent = 0, bRecv = 0;
           var msgIds = [];
           var bCatMap = {};
+          var bRecvAdv = 0;
+          var bSentAdv = 0;
+          var bRecvFlag = 0;
+          var bSentFlag = 0;
           for (var mIdx = i; mIdx <= j; mIdx++) {
             var bm = list[mIdx];
             msgIds.push(bm.id);
@@ -1086,10 +1148,21 @@
             if (bm.dateKey && dailyMap[bm.dateKey]) dailyMap[bm.dateKey].burstMessages++;
             var mTod = messageMeta[bm.id].timeOfDay;
             if (mTod && timeWindowMap[mTod]) timeWindowMap[mTod].burstMessages++;
-            var bCats = messageMeta[bm.id].categories || [];
+            var bmMeta = messageMeta[bm.id];
+            var bCats = bmMeta.categories || [];
+            if (bCats.length) {
+              if (bm.direction === 'Sent') bSentFlag++;
+              else if (bm.direction === 'Received') bRecvFlag++;
+            }
+            if (bmMeta.isAdverse) {
+              if (bm.direction === 'Sent') bSentAdv++;
+              else if (bm.direction === 'Received') bRecvAdv++;
+            }
             bCats.forEach(function (c) {
-              if (!bCatMap[c.id]) bCatMap[c.id] = { id: c.id, label: c.label, color: c.color, count: 0 };
+              if (!bCatMap[c.id]) bCatMap[c.id] = { id: c.id, label: c.label, color: c.color, count: 0, received: 0, sent: 0 };
               bCatMap[c.id].count++;
+              if (bm.direction === 'Sent') bCatMap[c.id].sent++;
+              else if (bm.direction === 'Received') bCatMap[c.id].received++;
             });
           }
           var bCategoryList = Object.keys(bCatMap)
@@ -1145,6 +1218,11 @@
             oneSided: bSent === 0 || bRecv === 0,
             categories: bCategoryList,
             isFlagged: bCategoryList.length > 0,
+            isAdverse: (bRecvAdv + bSentAdv) > 0,
+            receivedFlagged: bRecvFlag,
+            sentFlagged: bSentFlag,
+            receivedAdverse: bRecvAdv,
+            sentAdverse: bSentAdv,
             count: count,
             received: bRecv,
             sent: bSent,
@@ -1227,8 +1305,37 @@
       .slice(0, 30);
 
     var categoryList = Object.keys(categoryTotals)
-      .map(function (id) { return categoryTotals[id]; })
+      .map(function (id) {
+        var c = categoryTotals[id];
+        c.receivedPct = roundPct1(c.received, receivedCount);
+        c.sentPct = roundPct1(c.sent, sentCount);
+        c.receivedShare = c.count ? Math.round((c.received / c.count) * 100) : 0;
+        c.sentShare = c.count ? Math.round((c.sent / c.count) * 100) : 0;
+        return c;
+      })
       .sort(function (a, b) { return b.count - a.count; });
+
+    var directionalSummary = {
+      adverseCategoryIds: ADVERSE_CATEGORY_IDS.slice(),
+      receivedText: receivedCount,
+      sentText: sentCount,
+      otherText: otherDirCount,
+      receivedFlagged: receivedFlaggedCount,
+      sentFlagged: sentFlaggedCount,
+      otherFlagged: otherFlaggedCount,
+      receivedFlaggedPct: roundPct1(receivedFlaggedCount, receivedCount),
+      sentFlaggedPct: roundPct1(sentFlaggedCount, sentCount),
+      receivedAdverse: receivedAdverseCount,
+      sentAdverse: sentAdverseCount,
+      otherAdverse: otherAdverseCount,
+      adverseTotal: receivedAdverseCount + sentAdverseCount + otherAdverseCount,
+      receivedAdversePct: roundPct1(receivedAdverseCount, receivedCount),
+      sentAdversePct: roundPct1(sentAdverseCount, sentCount),
+      categories: categoryList.slice().sort(function (a, b) {
+        if (a.isAdverse !== b.isAdverse) return a.isAdverse ? -1 : 1;
+        return b.count - a.count;
+      })
+    };
 
     var threads = Object.keys(threadMap).map(function (k) {
       var t = threadMap[k];
@@ -1278,6 +1385,9 @@
         peakTimeWindow: peakTimeWindow && peakTimeWindow.textCount > 0 ? peakTimeWindow : null,
         flaggedCount: flaggedMessageCount,
         flaggedPct: textTotal ? Math.round((flaggedMessageCount / textTotal) * 100) : 0,
+        adverseCount: directionalSummary.adverseTotal,
+        receivedAdverseCount: receivedAdverseCount,
+        sentAdverseCount: sentAdverseCount,
         urlCount: allUrls.length,
         urlMessageCount: urlMessageCount,
         activeDays: daily.length,
@@ -1306,6 +1416,7 @@
       heatmap: heatmap,
       categories: categoryList,
       categoryDefs: categories,
+      directionalSummary: directionalSummary,
       topWords: topWords,
       topBigrams: topBigrams,
       lengthBuckets: lengthBuckets,
@@ -1334,6 +1445,7 @@
 
   root.SMSAnalyzer = {
     DEFAULT_CATEGORIES: DEFAULT_CATEGORIES,
+    ADVERSE_CATEGORY_IDS: ADVERSE_CATEGORY_IDS,
     DEFAULT_STOPWORDS: DEFAULT_STOPWORDS,
     DEFAULT_TIME_WINDOWS: DEFAULT_TIME_WINDOWS,
     REDACT_WORDS_EXTRA: REDACT_WORDS_EXTRA,
