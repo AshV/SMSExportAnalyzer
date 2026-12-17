@@ -235,7 +235,10 @@
 
   /* Theme */
   function initTheme() {
-    var saved = localStorage.getItem(STORAGE_THEME);
+    var saved = null;
+    try {
+      saved = localStorage.getItem(STORAGE_THEME);
+    } catch (_e) { /* ignore restricted storage */ }
     if (!saved) {
       saved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
@@ -244,7 +247,9 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(STORAGE_THEME, theme);
+    try {
+      localStorage.setItem(STORAGE_THEME, theme);
+    } catch (_e) { /* ignore restricted storage */ }
     var icon = theme === 'dark' ? SUN_ICON : MOON_ICON;
     $('theme-btn').innerHTML = icon;
     $('landing-theme-btn').innerHTML = icon;
@@ -304,6 +309,24 @@
   }
 
   /* Loading & Parsing */
+  function showLoadError(message) {
+    var msg = String(message || 'Could not load file');
+    var errEl = $('landing-error');
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    }
+    showToast(msg);
+  }
+
+  function clearLoadError() {
+    var errEl = $('landing-error');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+
   function readFileAsText(file) {
     return new Promise(function (resolve, reject) {
       var reader = new FileReader();
@@ -316,14 +339,16 @@
   function handleFileList(fileList, mode) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
+    clearLoadError();
     Promise.all(files.map(readFileAsText)).then(function (entries) {
       return ingestRawFiles(entries, mode || 'replace');
     }).catch(function (err) {
-      showToast(err.message || 'Could not load file');
+      showLoadError(err && err.message ? err.message : 'Could not load file');
     });
   }
 
   function ingestRawFiles(entries, mode) {
+    clearLoadError();
     var warnings = [];
     var parsedList = [];
     for (var i = 0; i < entries.length; i++) {
@@ -335,7 +360,7 @@
         parsedList.push(res);
         res.warnings.forEach(function (w) { warnings.push(entries[i].fileName + ': ' + w); });
       } catch (err) {
-        showToast(err.message || 'Invalid CSV file');
+        showLoadError(err && err.message ? err.message : 'Invalid CSV file');
         return Promise.resolve();
       }
     }
@@ -388,6 +413,8 @@
 
       runAnalysis();
       enterWorkspace();
+    }).catch(function (err) {
+      showLoadError(err && err.message ? err.message : 'Failed to process CSV file');
     });
   }
 
@@ -2743,9 +2770,18 @@
     $('landing-open-btn').addEventListener('click', function (e) {
       e.stopPropagation();
       state.pendingImportMode = 'replace';
-      $('file-input').click();
+      // Native <label for="file-input"> opens the picker without double-triggering
     });
-    $('landing-dropzone').addEventListener('click', function () {
+    $('landing-open-btn').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        state.pendingImportMode = 'replace';
+        $('file-input').click();
+      }
+    });
+    $('landing-dropzone').addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#landing-open-btn')) return;
       state.pendingImportMode = 'replace';
       $('file-input').click();
     });
@@ -2758,12 +2794,19 @@
     });
 
     $('file-input').addEventListener('change', function (e) {
-      handleFileList(e.target.files, state.pendingImportMode);
-      e.target.value = '';
+      var input = e.target;
+      var files = input.files;
+      handleFileList(files, state.pendingImportMode);
+      setTimeout(function () { input.value = ''; }, 0);
     });
 
     // Global drag & drop
     var dragDepth = 0;
+    function hideDropOverlay() {
+      dragDepth = 0;
+      $('drop-overlay').classList.add('hidden');
+    }
+    $('drop-overlay').addEventListener('click', hideDropOverlay);
     window.addEventListener('dragenter', function (e) {
       if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) {
         dragDepth++;
@@ -2774,11 +2817,11 @@
       dragDepth = Math.max(0, dragDepth - 1);
       if (dragDepth === 0) $('drop-overlay').classList.add('hidden');
     });
+    window.addEventListener('dragend', hideDropOverlay);
     window.addEventListener('dragover', function (e) { e.preventDefault(); });
     window.addEventListener('drop', function (e) {
       e.preventDefault();
-      dragDepth = 0;
-      $('drop-overlay').classList.add('hidden');
+      hideDropOverlay();
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
         handleFileList(e.dataTransfer.files, 'replace');
       }

@@ -82,6 +82,20 @@ body {
 }
 
 .hidden { display: none !important; }
+.sr-only-file-input {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.landing-error {
+  margin-top: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(220, 38, 38, 0.25);
+}
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .danger-text { color: var(--danger) !important; }
