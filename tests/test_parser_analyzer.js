@@ -226,7 +226,7 @@ async function runTests() {
     '2026-03-01 11:02:00,Received,Alpha,+919800000011,"ghatiya neech kamine besharam dogla 2kodi",SMS',
     '2026-03-01 11:03:00,Sent,Alpha,+919800000011,"baddua satyanash mar ja maarpit suicide dhamki",SMS',
     '2026-03-01 11:04:00,Received,Alpha,+919800000011,"Filed dv case under section 9 and 313, demanding 51 hazar and 3hzar or 50k",SMS',
-    '2026-03-01 11:05:00,Sent,Alpha,+919800000011,"This random land update is sharp, please understand bail and dust before meeting.",SMS',
+    '2026-03-01 11:05:00,Sent,Alpha,+919800000011,"This random land update is sharp, please understand bail, dust, chakkar, bhadur and rs, before meeting.",SMS',
     '2026-03-01 11:06:00,Received,Alpha,+919800000011,"यह सही बात है और नहीं भी _________ &&@*#@",SMS'
   ].join('\n');
   const synthParsed = P.parseSmsCsv(syntheticCsv, { fileName: 'synthetic_lexicon.csv' });
@@ -254,7 +254,7 @@ async function runTests() {
   assert.ok(!/randi|chamar|ghatiya|stupid/i.test(maskedSample), 'Profanity, slurs, and abuse terms are masked');
 
   // Entity extraction for new legal refs and amounts (URL stripped)
-  const synthEnt = A.extractEntities('Check https://example.com/section/9/51hazar?case=313 then section 9, 313, dv case, 51 hazar, 3hzar, 50k, 500 rupaye');
+  const synthEnt = A.extractEntities('Check https://example.com/section/9/51hazar?case=313 then section 9, 313, dv case, 51 hazar, 3hzar, 50k, 500 rupaye, rs,');
   assert.deepStrictEqual(synthEnt.legalRefs, ['section 9', '313', 'dv case'], 'New legal references extracted outside URLs');
   assert.deepStrictEqual(synthEnt.amounts, ['51 hazar', '3hzar', '50k', '500 rupaye'], 'New Hinglish & compact amounts extracted');
 

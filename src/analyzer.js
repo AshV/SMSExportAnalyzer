@@ -55,7 +55,7 @@
         'laud*', 'loda*', 'lund*', 'land pakad',
         'rakhail*', 'rakhil*', 'vrakhail*',
         'raddi*', 'raddio*', 'raddiyo*', 'raddipan*', 'raddiya*',
-        'vaishya*', 'veshya*', 'bhadu*', 'bhaduy*', 'bhadw*', 'bhadve*',
+        'vaishya*', 'veshya*', 'bhadu', 'bhadua', 'bhadue', 'bhadubo', 'bhaduy*', 'bhadw*', 'bhadve*',
         'dalal*', 'dlal*', 'dallo*', 'kotha', 'kothe', 'kote pe', 'mujra',
         'haram*', 'hram*', 'hag diya', 'bhad me', 'bhaad me',
         'bullshit', 'bulshit', 'fuck*', 'shit', 'bastard', 'bitch', 'asshole'
@@ -73,7 +73,7 @@
         'kujaat*', 'kujat*', 'gair jaat', 'neechi jaat', 'neechi jast',
         'nichle tapke', 'neeche tapke', 'nichle star',
         // Gendered / transphobic / masculinity slurs
-        'hijda*', 'hizda*', 'chhakka*', 'chakka*', 'napunsak*', 'napushak*',
+        'hijda*', 'hizda*', 'chhakka*', 'chakka', 'chakke', 'chakko', 'napunsak*', 'napushak*',
         'namard*', 'namar', 'namardo', 'nanardangi', 'chudi pahan*', 'chudi gift',
         'tali baj*', 'tali bja*',
         // Character assassination / sexualized slurs
@@ -260,9 +260,9 @@
     'rand', 'randi*', 'randdi*', 'raand*', 'randio*', 'randdio*',
     'chutiy*', 'chud', 'chuda', 'chudai', 'chudao', 'chudwao', 'chudwa*',
     'madarchod*', 'behenchod*', 'bhenchod*', 'bhosd*', 'bsdk', 'bkl', 'laud*', 'loda*', 'lund*',
-    'rakhail*', 'vaishya*', 'veshya*', 'bhadu*', 'bhadw*', 'dalal*',
+    'rakhail*', 'vaishya*', 'veshya*', 'bhadu', 'bhadua', 'bhadue', 'bhadubo', 'bhaduy*', 'bhadw*', 'dalal*',
     'chamar*', 'achhut*', 'achhoot*', 'bhangi*', 'chuhra*', 'chuhda*',
-    'hijda*', 'hizda*', 'chhakka*', 'chakka*', 'napunsak*', 'namard*',
+    'hijda*', 'hizda*', 'chhakka*', 'chakka', 'chakke', 'chakko', 'napunsak*', 'namard*',
     'haram*', 'hram*', 'kutta*', 'kutte*', 'kutiya*', 'suar*', 'kamin*', 'kameen*',
     'bastard', 'bitch', 'asshole', 'fuck*', 'shit', 'raddi*', 'raddio*', 'raddiyo*',
     'kothe', 'badchal*', 'neech*', 'haiwan*'
@@ -389,7 +389,7 @@
 
     var amounts = [];
     var amtSeen = {};
-    var amtRx = /(?:₹|rs\.?|inr|\$)\s*[\d,.]+(?:\s*(?:k|lakh|lakhs|cr|crore|crores|hazar|hazaar|hzar|thousand))?|\b\d+(?:\.\d+)?\s*(?:ya|to|-|\/)\s*\d+(?:\.\d+)?\s*(?:lakh|lakhs|crore|crores|hazar|hazaar|hzar|k)\b|\b\d+(?:\.\d+)?\s*(?:k|lakh|lakhs|cr|crore|crores|hazar|hazaar|hzar|kodi|rupay|rupaye|rupati|thousand)\b/gi;
+    var amtRx = /(?:₹|rs\.?|inr|\$)\s*\d[\d,.]*(?:\s*(?:k|lakh|lakhs|cr|crore|crores|hazar|hazaar|hzar|thousand))?|\b\d+(?:\.\d+)?\s*(?:ya|to|-|\/)\s*\d+(?:\.\d+)?\s*(?:lakh|lakhs|crore|crores|hazar|hazaar|hzar|k)\b|\b\d+(?:\.\d+)?\s*(?:k|lakh|lakhs|cr|crore|crores|hazar|hazaar|hzar|kodi|rupay|rupaye|rupati|thousand)\b/gi;
     var am;
     while ((am = amtRx.exec(textNoUrls)) !== null) {
       var amt = am[0].trim();
