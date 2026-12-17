@@ -34,59 +34,191 @@
     'leta', 'leti', 'lete', 'lene', 'dekho', 'dekh', 'dekha', 'dekhi', 'dekhne', 'karti', 'nikla', 'nikle', 'pahle',
     'pehle', 'baad', 'uper', 'upar', 'niche', 'pass', 'paas', 'door', 'dur', 'andar', 'bahar', 'idhar', 'udhar',
     'sara', 'sari', 'sare', 'har', 'her', 'pura', 'puri', 'pure', 'apne', 'wala', 'wale', 'wali', 'ab', 'jabki',
-    'h', 'k', 'n', 'm', 's', 't', 'd', 'r', 'u', 'v', 'x', 'y', 'z'
+    'h', 'k', 'n', 'm', 's', 't', 'd', 'r', 'u', 'v', 'x', 'y', 'z',
+    // Common Devanagari / Hindi stopwords
+    'है', 'हैं', 'का', 'की', 'के', 'को', 'में', 'से', 'पर', 'और', 'नहीं', 'भी', 'तो', 'ही',
+    'यह', 'वह', 'जो', 'कि', 'ने', 'थे', 'था', 'थी', 'हो', 'एक', 'कर', 'करने', 'किया', 'लिए',
+    'इस', 'उस', 'हम', 'तुम', 'आप', 'मैं', 'ये', 'वो', 'जब', 'तब', 'क्यों', 'क्या', 'कोई', 'कुछ'
   ];
 
   var DEFAULT_CATEGORIES = [
     {
-      id: 'legal',
-      label: 'Legal / Police',
-      color: 'amber',
-      description: 'Court, police, legal sections, case filings, proof, or divorce references.',
+      id: 'profanity',
+      label: 'Profanity / Explicit',
+      color: 'red',
+      description: 'Explicit sexual profanity, vulgar abuses, prostitution/pimp/bastard terms, and spelling variants (maskable in Privacy Mode).',
+      maskable: true,
       keywords: [
-        'court', 'kachheri', 'kacheri', 'police', 'case', '420', '498a', 'fir', 'adultery', 'divorce',
-        'alimony', 'lawyer', 'advocate', 'judge', 'notice', 'legal', 'proof', 'evidence', 'suboot',
-        'saboot', 'file', 'karwagi', 'karwaungi', 'thana', 'complaint', 'courtroom', 'maintenance',
-        'summon*', 'warrant', 'ipc', 'bns', 'section', 'tamasha', 'beech chaurahe'
+        'rand', 'randi*', 'randdi*', 'raand*', 'randio*', 'randdio*', 'randdilo*',
+        'chutiy*', 'chud', 'chuda', 'chudai', 'chudao', 'chudwao', 'chudwa*', 'chudta', 'chudti', 'chudte', 'chudne', 'chudv*',
+        'madarchod*', 'behenchod*', 'bhenchod*', 'bhosd*', 'bsdk', 'bkl', 'mc', 'bc',
+        'laud*', 'loda*', 'lund*', 'land pakad',
+        'rakhail*', 'rakhil*', 'vrakhail*',
+        'raddi*', 'raddio*', 'raddiyo*', 'raddipan*', 'raddiya*',
+        'vaishya*', 'veshya*', 'bhadu*', 'bhaduy*', 'bhadw*', 'bhadve*',
+        'dalal*', 'dlal*', 'dallo*', 'kotha', 'kothe', 'kote pe', 'mujra',
+        'haram*', 'hram*', 'hag diya', 'bhad me', 'bhaad me',
+        'bullshit', 'bulshit', 'fuck*', 'shit', 'bastard', 'bitch', 'asshole'
+      ]
+    },
+    {
+      id: 'slurs',
+      label: 'Slurs & Dehumanizing',
+      color: 'purple',
+      description: 'Casteist, gendered/transphobic, character-assassination, animal, demonizing, and ableist slurs (maskable in Privacy Mode).',
+      maskable: true,
+      keywords: [
+        // Casteist slurs
+        'chamar*', 'achhut*', 'achhoot*', 'bhangi*', 'chuhra*', 'chuhda*',
+        'kujaat*', 'kujat*', 'gair jaat', 'neechi jaat', 'neechi jast',
+        'nichle tapke', 'neeche tapke', 'nichle star',
+        // Gendered / transphobic / masculinity slurs
+        'hijda*', 'hizda*', 'chhakka*', 'chakka*', 'napunsak*', 'napushak*',
+        'namard*', 'namar', 'namardo', 'nanardangi', 'chudi pahan*', 'chudi gift',
+        'tali baj*', 'tali bja*',
+        // Character assassination / sexualized slurs
+        'badchal*', 'badchan*', 'bhadchal*', 'charitraheen*', 'charitrahin*', 'charitra hin',
+        'charitrahinta', 'kulta*', 'bhagelu*', 'bagelu*', 'bhagela',
+        'muh maar*', 'muh mar*', 'muh kala', 'nain matka', 'nainmatka',
+        'nanga naach', 'nanga admi', 'nangpan', 'nagga',
+        'ayyasi*', 'ayasi*', 'aiyyasi*', 'ayyas', 'ayasin',
+        'loose character', 'vyabhichar*', 'rangreli*', 'rang reliya', 'tharak',
+        // Animal / insect dehumanization
+        'kutta*', 'kutte*', 'kutiya*', 'kutio*', 'kutiiyo*', 'kuttapan*',
+        'suar*', 'gadha*', 'gdhe', 'janwar*', 'jaanwar*', 'janvar*', 'janbar*',
+        'jangli*', 'janli', 'nali ka kida', 'nali ke kide', 'kide pad*',
+        'deemak', 'dimak', 'saap', 'naag', 'nagin', 'chamgadar*', 'chamgadan*',
+        'lomadi*', 'lomdi*', 'ullu', 'bhediye', 'chuha', 'chuhe', 'adhimanav',
+        // Demonizing / witchcraft / extremist labels
+        'dayan*', 'dayn', 'daysn', 'chudail*', 'rakshas*', 'raksho*',
+        'shaitan*', 'shaitaniyat', 'pishach*', 'pisach*', 'asur',
+        'darinda*', 'darindgi', 'daridagi', 'haiwan*', 'haivaniyat*',
+        'dusta', 'dusht*', 'bhakshak*', 'shurpnakha*', 'surpnakha*', 'shuprdnakha*',
+        'tadka', 'kumbhakaran*', 'kumbhkaran*', 'kabandh', 'kalankit', 'kalyug*',
+        'aatankwadi*', 'talibani', 'al kaida',
+        // Ableist / mental-health stigma
+        'pagal*', 'paglo*', 'pagalpan*', 'adh paglu', 'adha pagal', 'adhar pagal',
+        'mental', 'mentally', 'psycho*', 'pchyo', 'sirri', 'jhakki', 'sanki',
+        'mand buddhi', 'half mind', 'dimag dead', 'dimag khali', 'dimag kharab',
+        'dimagi problem', 'dimagi dikkat', 'dimag se bimar', 'mansik rogi', 'nansik rogi',
+        'apahis', 'baisakhi', 'kath ke ullu', 'buddhi hin', 'buddhi band', 'buddhi kund',
+        'beakal', 'bedimag'
+      ]
+    },
+    {
+      id: 'abuse',
+      label: 'Personal Abuse / Insults',
+      color: 'fuchsia',
+      description: 'Personal insults, class/status humiliation, shaming, and hostile name-calling (maskable in Privacy Mode).',
+      maskable: true,
+      keywords: [
+        'neech*', 'nichta*', 'nichli', 'neeche darze', 'neeche level',
+        'kamin*', 'kameen*', 'kaneen',
+        'ghatiya*', 'gatiya', 'ghantiya', 'ghtiya', 'ghinaun*', 'ghinoun*', 'ghinin*', 'ghin',
+        'ochh*', 'ocche', 'uchhak*', 'uchhachh*', 'uchchku',
+        'chibla*', 'chiblu*', 'chibadpan', 'cheelar', 'chhapri*', 'chapri*',
+        'jahil*', 'gawar*', 'gwar*', 'gawaro*', 'anpad*', 'anpadh*',
+        'dakkan*', 'ghanchakkar', 'chhichha ledar', 'uthai gira', 'malichhin',
+        'nirlajj*', 'besharm*', 'besharam*', 'besham', 'sharam', 'behay*', 'behaiy*',
+        'begairat*', 'vaigairat*', 'behood*', 'behud*',
+        'bhikhar*', 'bhikar*', 'bhikaran*', 'bhikh', 'bheekh', 'kangal*',
+        'nikkam*', 'nikkm*', 'nakar*', 'nalayak*', 'nakabil*', 'nakta',
+        'kayar*', 'kayr*', 'darpok', 'dogla*', 'doglapan', 'gaddar*',
+        'makkar*', 'maakar', 'dhurt*', 'dhurta*', 'durt', 'kutil*', 'kapti', 'kapat',
+        'chhal', 'chalbaaz*', 'chalbazi', 'dagi', 'daagdar',
+        'murakh*', 'murak*', 'moorkh*', 'bewakoof*', 'bewakuf*',
+        'stupid', 'dumb*', 'dumbo', 'pathetic', 'disgusting', 'shameless',
+        'shame on you', 'same on you', 'lanat*', 'dhikkar*', 'thuk*', 'thu thu',
+        'chhee', 'chhi', 'fissadi', 'schoolchi', 'gunda*', 'gundo', 'luchh*', 'lafang*',
+        'sharabi*', 'sharaabi*', 'shrab*', 'awara*', 'tuksh*', 'jokar',
+        'kida', 'kachra', 'kichad', 'keechad', 'ganda', 'gandi', 'gandgi', 'badbudar',
+        'kalesh*', 'jhagdalu*', 'jhagdadu', 'narcissist', 'toxic', 'evil', 'villain',
+        'loser', 'idiot', 'trash', 'damn', 'creep*', 'nonsense',
+        '3rd class', '3 class', '3class', '2kodi*', '2 kodi*', '2 kaudi*', 'low level',
+        'gali', 'galauz', 'gali galauj', 'gali galause', 'kupatra',
+        'badtameez*', 'badtamiz*', 'abhadra*', 'abharta*', 'asabhya*', 'ashabhy*',
+        'ashamajik', 'asamajik', 'nikrit', 'nimn koti', 'nimn star',
+        'adham', 'niradham', 'adharmi*', 'adharmin', 'papi*', 'paapi*', 'papin',
+        'kukarm*', 'lichchad', 'grhana', 'grana', 'chhoti soch'
       ]
     },
     {
       id: 'threat',
-      label: 'Threat / Harm',
+      label: 'Threat / Harm / Curses',
       color: 'rose',
-      description: 'Warnings, curses, physical harm mentions, or intimidation phrasing.',
+      description: 'Warnings, curses, death wishes, physical violence, self-harm mentions, or intimidation phrasing.',
       keywords: [
-        'marungi', 'marunga', 'maarenge', 'marega', 'maregi', 'maut', 'marna', 'maro', 'dub maro',
-        'chappal', 'chappl*', 'intezar', 'intezaar', 'bhugt*', 'narak', 'bish', 'vish', 'zahar',
-        'zeher', 'kafan', 'sad sad', 'sad ke', 'battar', 'bachane', 'dekh lungi', 'dekh lunga',
-        'threat', 'kill', 'die', 'harm', 'destroy', 'barbad', 'barbaad', 'khatam kar*', 'suicide',
+        'marungi', 'marunga', 'maarenge', 'mar ja*', 'marega', 'maregi', 'mar jay*', 'maut',
+        'marna', 'maro', 'dub maro', 'kutto ki maut', 'kutto se battar', 'kutte se battar',
+        'ghisat ghisat', 'til til', 'lakwa', 'jinda lash', 'bheekh mange*', 'nali ka pani',
+        'durgati', 'kugat', 'baddua*', 'sharap*', 'shrap*', 'satyanash*', 'sarv naas',
+        'sarvnash', 'vansh nash', 'naash', 'vidhwa', 'kafan', 'sad sad', 'sad ke',
+        'sadega', 'sadegi', 'sadoge', 'sad jay*', 'battar', 'narak', 'bish', 'vish',
+        'zahar', 'zeher', 'tadap*', 'khoon ke ansoo', 'sar pe be bhav', 'bebhav',
+        'chappal*', 'chappl*', 'jute*', 'dande se', 'lohe ki rod', 'hathauda',
+        'gala d*', 'gla d*', 'murder*', 'katl', 'jinda jla*', 'acid', 'bhasm',
+        'khal khich', 'chourahe per', 'chaurahe per', 'photo jla*', 'beghar', 'dhakke mar',
+        'maarpit', 'marpit', 'maar pit', 'dhamki*', 'dhamkaye*',
+        'intezar', 'intezaar', 'bhugt*', 'bachane', 'dekh lungi', 'dekh lunga',
+        'threat', 'kill', 'die', 'harm', 'destroy', 'tabah', 'barbad*', 'barbaad*',
+        'khatam kar*', 'suicide', 'khud mar', 'marne ki', 'marne ke alawa', 'mar jau*',
         'jaise rakkha', 'police ko bhej*'
+      ]
+    },
+    {
+      id: 'legal',
+      label: 'Legal / Police',
+      color: 'amber',
+      description: 'Court, police, legal sections, case filings, proof, harassment, or divorce references.',
+      keywords: [
+        'court', 'kachheri', 'kacheri', 'police', 'case', '420', '498a', '313', 'section 9',
+        'dv', 'dv case', 'domestic violence', 'cruelty', 'mental cruelty', 'torture', 'tourcher',
+        'harass*', 'harras*', 'hrass*', 'pratadna', 'pratadit', 'yatna', 'man hani', 'defam*',
+        'fir', 'adultery', 'divorce', 'devorce', 'talak', 'alimony', 'lawyer', 'advocate', 'vakil',
+        'judge', 'mediation', 'high court', 'supreme court', 'notice', 'legal', 'proof', 'evidence',
+        'suboot', 'saboot', 'sabut', 'screenshot', 'recording', 'chatting', 'gwah', 'witness',
+        'file', 'karwagi', 'karwaungi', 'thana', 'complaint', 'complain', 'online complain',
+        'courtroom', 'maintenance', 'summon*', 'warrant', 'jail', 'ipc', 'bns', 'section',
+        'criminal', 'apradhi', 'gunehgar', 'blackmail*', '112', 'sakhi kendra', 'panchayat',
+        'tamasha', 'beech chaurahe'
       ]
     },
     {
       id: 'financial',
       label: 'Money / Assets',
       color: 'emerald',
-      description: 'Financial, dowry/gifts, salary, property, jewellery, or status remarks.',
+      description: 'Financial, dowry/gifts, salary, property, jewellery, theft, or status remarks.',
       keywords: [
-        'paisa', 'paise', 'money', 'kharcha', 'kharch', 'salary', 'income', 'lakh', 'crore', 'rupee*',
-        'rs', 'plot', 'property', 'jewellery', 'jewelry', 'gold', 'sone', 'sona', 'haar', 'chandi',
-        'chadawa', 'chadhawa', 'dahej', 'dowry', 'shadi', 'shaadi', 'wedding', 'lutne', 'batorna',
+        'paisa', 'paise', 'money', 'kharcha', 'kharch', 'salary', 'salari', 'income',
+        'lakh', 'crore', 'hazar', 'hzar', 'rupee*', 'rs', 'plot', 'flat', 'zameen', 'jaydad',
+        'property', 'car', 'jewellery', 'jewelry', 'jewer', 'gahne', 'gold', 'sone', 'sona',
+        'haar', 'chandi', 'mangalsutra', 'payal', 'kamar band', 'chadawa', 'chadhawa',
+        'dahej', 'dhej', 'dhrj', 'dowry', 'shadi', 'shaadi', 'wedding', 'lutne', 'batorna',
+        'chori', 'chor', 'lutera', 'lutero', 'luteri', 'saman',
         'aukat', 'aukaat', 'haisiyat', 'haiyat', 'bhikhari', 'bhikari', 'bhikhariyo', 'kamane',
-        'sasta', 'saste', 'kimat', 'keemat', 'value', 'status', 'garib', 'gareeb', 'ameer', 'bill',
-        'bank', 'account', 'loan', 'debt', 'payment', 'paid', 'pay', 'cost', 'budget', 'rent'
+        'sasta', 'saste', 'kimat', 'keemat', 'value', 'status', 'garib', 'gareeb', 'ameer',
+        'bill', 'bank', 'bank account', 'account', 'nominee', 'fd', 'ppf', 'loan', 'debt',
+        'payment', 'paid', 'pay', 'cost', 'budget', 'rent', 'kiraya', 'room rent'
       ]
     },
     {
       id: 'accusation',
       label: 'Trust / Accusation',
       color: 'orange',
-      description: 'Dishonesty, infidelity, conspiracy, suspicion, or blame expressions.',
+      description: 'Dishonesty, infidelity, conspiracy, suspicion, manipulation, or blame expressions.',
       keywords: [
-        'jhooth*', 'jhuth*', 'jhoot*', 'lie', 'lies', 'liar', 'fareb', 'cheat*', 'dhokha', 'dhoka',
-        'adultery', 'suspicious', 'shak', 'shakh', 'intuition', 'sajis', 'sajish', 'conspiracy',
-        'mukar', 'paltane', 'drama', 'natak', 'naatak', 'badchalan', 'affair', 'asli wali',
-        'video call*', 'block', 'galat', 'vishwas', 'viswas', 'trust', 'fake', 'betray*', 'blame',
+        'jhooth*', 'jhuth*', 'jhoot*', 'lie', 'lies', 'liar', 'fareb', 'cheat*',
+        'dhokha', 'dhoka', 'dhokheba*', 'dga', 'dgabaz',
+        'adultery', 'suspicious', 'shak', 'shakh', 'shanka', 'intuition',
+        'sajis', 'sajish', 'shajis*', 'shaj', 'sadyantra*', 'shadyantra*', 'prapanch', 'conspiracy',
+        'mukar', 'paltane', 'drama', 'drame baaz', 'dramabazi', 'natak', 'naatak', 'natakbazi', 'pakhandi',
+        'badchalan', 'affair', 'setting', 'chakkar', 'lover', 'boyfriend',
+        'dushri shadi', 'dushri ladki', 'dushri aurat', 'avaidh', 'abhaidh', 'asli wali',
+        'jaal', 'jadu tona', 'kala jadu', 'vashikaran', 'tantrik', 'triya charitra',
+        'spy', 'jasoos*', 'secret number', 'mic rakh', 'video call*', 'block',
+        'brainwash', 'brain wash', 'emotional blackmail', 'victim card', 'blam', 'blame',
+        'manmani', 'tanashahi', 'gaslight', 'kuchal',
+        'galat', 'vishwas', 'viswas', 'trust', 'fake', 'betray*',
         'gadbad', 'wrong your side', 'kothe', 'mujra', 'raddi*', 'sota hai', 'so rha'
       ]
     },
@@ -94,28 +226,19 @@
       id: 'family',
       label: 'Family / Personal',
       color: 'sky',
-      description: 'Mentions of parents, siblings, relatives, spouse roles, or children.',
+      description: 'Mentions of parents, in-laws, relatives, spouse roles, children, or counseling.',
       keywords: [
-        'papa', 'father', 'baap', 'maa', 'mother', 'mummy', 'bahan', 'behen', 'sister', 'bhai',
-        'brother', 'bua', 'chacha', 'mama', 'dada', 'dadi', 'nana', 'nani', 'parivaar', 'parivar',
-        'family', 'patni', 'pati', 'biwi', 'wife', 'husband', 'bachcha', 'bachche', 'bachcho',
-        'baby', 'child', 'pregnant', 'honeymoon', 'aurat', 'mard', 'admi', 'aadmi', 'ladka', 'ladki',
-        'saans', 'sasural', 'maika', 'mayka', 'ghar', 'gharwalo', 'rishta', 'rista', 'aulad', 'aulade'
-      ]
-    },
-    {
-      id: 'hostile',
-      label: 'Hostile / Insults',
-      color: 'red',
-      description: 'Insults, dehumanizing terms, and harsh profanity (can be masked in Privacy Mode).',
-      maskable: true,
-      keywords: [
-        'hrami', 'harami', 'hramin', 'haramin', 'kutta', 'kutte', 'kutiya', 'kamina', 'kamin',
-        'kamine', 'neech', 'ghatiya', 'janwar', 'jaanwar', 'jangli', 'janglio', 'haiwan', 'lichchad',
-        'nikkme', 'nikamme', 'namardo', 'namard', 'murakh', 'moorkh', 'gwaro', 'gawar', 'gundo',
-        'gunda', 'kichad', 'keechad', 'grhana', 'grana', 'chhee', 'besharam', 'sharam', 'badtameez',
-        'kupatra', 'idiot', 'stupid', 'loser', 'trash', 'bastard', 'bitch', 'asshole', 'fuck*',
-        'shit', 'damn', 'gali', 'galauz', 'makkar', 'raddi', 'raddio', 'raddiyo', 'kothe'
+        'papa', 'father', 'baap', 'maa', 'mother', 'mummy', 'bahan', 'behen', 'sister', 'bhai', 'bhaiy*',
+        'brother', 'didi', 'bua', 'fufa*', 'fufe', 'chacha', 'tau', 'mama', 'mami', 'dada', 'dadi', 'nana', 'nani',
+        'saas*', 'saase', 'saans', 'nanad', 'nand', 'sasur*', 'sasural', 'maika', 'mayka', 'mayke',
+        'bhabhi*', 'bhu', 'bhau', 'bhatij*', 'damad', 'jija',
+        'parivaar', 'parivar', 'family', 'khandan', 'parvarish', 'parwarish', 'sanskar*', 'sankar',
+        'vansh', 'purvaj', 'pitra', 'pitro', 'rishtedar*', 'ristedar*', 'blood relation',
+        'patni', 'pati', 'biwi', 'wife', 'husband', 'ardhangini', 'suhag*',
+        'bachcha', 'bachche', 'bachcho', 'beti*', 'beta', 'batiya', 'santan', 'aulad*', 'aulade',
+        'baby', 'child', 'pregnant', 'pregnancy', 'garbhwati', 'delivery', 'honeymoon',
+        'aurat', 'mard', 'admi', 'aadmi', 'ladka', 'ladki', 'ghar', 'gharwalo', 'rishta', 'rista',
+        'counsellor', 'counselor', 'psychiatrist', 'psychologist'
       ]
     },
     {
@@ -134,9 +257,15 @@
   ];
 
   var REDACT_WORDS_EXTRA = [
-    'hrami', 'harami', 'hramin', 'haramin', 'kutta', 'kutte', 'kutiya', 'kamina', 'kamine',
-    'bastard', 'bitch', 'asshole', 'fuck', 'fucking', 'shit', 'raddi', 'raddio', 'raddiyo',
-    'kothe', 'badchalan', 'namardo', 'namard', 'neech', 'haiwan'
+    'rand', 'randi*', 'randdi*', 'raand*', 'randio*', 'randdio*',
+    'chutiy*', 'chud', 'chuda', 'chudai', 'chudao', 'chudwao', 'chudwa*',
+    'madarchod*', 'behenchod*', 'bhenchod*', 'bhosd*', 'bsdk', 'bkl', 'laud*', 'loda*', 'lund*',
+    'rakhail*', 'vaishya*', 'veshya*', 'bhadu*', 'bhadw*', 'dalal*',
+    'chamar*', 'achhut*', 'achhoot*', 'bhangi*', 'chuhra*', 'chuhda*',
+    'hijda*', 'hizda*', 'chhakka*', 'chakka*', 'napunsak*', 'namard*',
+    'haram*', 'hram*', 'kutta*', 'kutte*', 'kutiya*', 'suar*', 'kamin*', 'kameen*',
+    'bastard', 'bitch', 'asshole', 'fuck*', 'shit', 'raddi*', 'raddio*', 'raddiyo*',
+    'kothe', 'badchal*', 'neech*', 'haiwan*'
   ];
 
   function cloneCategories(categories) {
@@ -250,7 +379,7 @@
 
     var amounts = [];
     var amtSeen = {};
-    var amtRx = /(?:₹|rs\.?|inr|\$)\s*[\d,.]+(?:\s*(?:k|lakh|lakhs|cr|crore|crores|thousand))?|\b\d+(?:\.\d+)?\s*(?:ya|to|-|\/)\s*\d+(?:\.\d+)?\s*(?:lakh|lakhs|crore|crores|k)\b|\b\d+(?:\.\d+)?\s*(?:lakh|lakhs|crore|crores|kodi)\b/gi;
+    var amtRx = /(?:₹|rs\.?|inr|\$)\s*[\d,.]+(?:\s*(?:k|lakh|lakhs|cr|crore|crores|hazar|hazaar|hzar|thousand))?|\b\d+(?:\.\d+)?\s*(?:ya|to|-|\/)\s*\d+(?:\.\d+)?\s*(?:lakh|lakhs|crore|crores|hazar|hazaar|hzar|k)\b|\b\d+(?:\.\d+)?\s*(?:k|lakh|lakhs|cr|crore|crores|hazar|hazaar|hzar|kodi|rupay|rupaye|rupati|thousand)\b/gi;
     var am;
     while ((am = amtRx.exec(textNoUrls)) !== null) {
       var amt = am[0].trim();
@@ -263,7 +392,7 @@
 
     var legalRefs = [];
     var refSeen = {};
-    var refRx = /\b(?:section\s*)?(?:498\s*a?|420|376|306|323|354|504|506|ipc\s*\d+|bns\s*\d+|crpc\s*\d+|fir\s*(?:no\.?)?\s*\d*)\b/gi;
+    var refRx = /\b(?:section\s*\d+[a-z]?|(?:section\s*)?(?:498\s*a?|420|376|313|306|323|354|504|506)|dv\s*case|ipc\s*\d+[a-z]?|bns\s*\d+[a-z]?|crpc\s*\d+[a-z]?|fir\s*(?:no\.?)?\s*\d*)\b/gi;
     var rm;
     while ((rm = refRx.exec(textNoUrls)) !== null) {
       var ref = rm[0].trim();
@@ -289,7 +418,7 @@
     var clean = String(text || '')
       .replace(/https?:\/\/\S+/gi, ' ')
       .toLowerCase();
-    var matches = clean.match(/[a-z][a-z'’]{1,}/g);
+    var matches = clean.match(/[a-z][a-z'’]{1,}|[\u0900-\u097F]{2,}/g);
     return matches || [];
   }
 
@@ -322,8 +451,13 @@
     var maskHostile = Boolean(options.maskHostile);
     var hostileTerms = options.hostileTerms;
     if (!hostileTerms) {
-      var hCat = DEFAULT_CATEGORIES.find(function (c) { return c.id === 'hostile'; });
-      hostileTerms = (hCat ? hCat.keywords : []).concat(REDACT_WORDS_EXTRA);
+      hostileTerms = [];
+      DEFAULT_CATEGORIES.forEach(function (c) {
+        if (c.maskable && Array.isArray(c.keywords)) {
+          hostileTerms = hostileTerms.concat(c.keywords);
+        }
+      });
+      hostileTerms = hostileTerms.concat(REDACT_WORDS_EXTRA);
     }
 
     var aliasMap = {};
@@ -353,13 +487,17 @@
 
     var hostileRx = null;
     if (maskHostile && hostileTerms.length) {
-      var escapedTerms = hostileTerms.map(function (t) {
+      var seenEsc = {};
+      var escapedTerms = [];
+      hostileTerms.forEach(function (t) {
         var clean = String(t || '').trim().toLowerCase();
-        if (!clean) return null;
+        if (!clean || seenEsc[clean]) return;
+        seenEsc[clean] = true;
         var isPref = clean.slice(-1) === '*';
         var base = escapeRegExp(isPref ? clean.slice(0, -1) : clean).replace(/\s+/g, '\\s+');
-        return isPref ? base + '[a-z0-9_]*' : base;
-      }).filter(Boolean);
+        escapedTerms.push(isPref ? base + '[a-z0-9_]*' : base);
+      });
+      escapedTerms.sort(function (a, b) { return b.length - a.length; });
       if (escapedTerms.length) {
         hostileRx = new RegExp('\\b(' + escapedTerms.join('|') + ')\\b', 'gi');
       }
@@ -1207,6 +1345,7 @@
     hourInRange: hourInRange,
     analyzeMessages: analyzeMessages,
     extractEntities: extractEntities,
+    tokenize: tokenize,
     buildMaskers: buildMaskers,
     formatDuration: formatDuration
   };

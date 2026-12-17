@@ -7,7 +7,7 @@
   var esc = P.escapeHtml;
 
   var STORAGE_THEME = 'smsa_theme';
-  var STORAGE_CONFIG = 'smsa_config_v1';
+  var STORAGE_CONFIG = 'smsa_config_v2';
   var STORAGE_NOTES = 'smsa_notes_v1';
   var PAGE_SIZE = 250;
   var MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -148,8 +148,13 @@
   }
 
   function getMaskers() {
-    var hostileCat = state.config.categories.find(function (c) { return c.id === 'hostile'; });
-    var terms = hostileCat ? hostileCat.keywords.concat(A.REDACT_WORDS_EXTRA) : A.REDACT_WORDS_EXTRA;
+    var terms = [];
+    state.config.categories.forEach(function (c) {
+      if (c.maskable && Array.isArray(c.keywords)) {
+        terms = terms.concat(c.keywords);
+      }
+    });
+    terms = terms.concat(A.REDACT_WORDS_EXTRA);
     return A.buildMaskers({
       maskPhones: state.privacy.maskPhones,
       maskNames: state.privacy.maskNames,

@@ -646,6 +646,8 @@ code {
 .sig-orange { background: rgba(234, 88, 12, .12); color: #c2410c; border-color: rgba(234, 88, 12, .26); }
 .sig-sky { background: rgba(2, 132, 199, .12); color: #0369a1; border-color: rgba(2, 132, 199, .26); }
 .sig-red { background: rgba(220, 38, 38, .12); color: #b91c1c; border-color: rgba(220, 38, 38, .25); }
+.sig-purple { background: rgba(124, 58, 237, .12); color: #6d28d9; border-color: rgba(124, 58, 237, .26); }
+.sig-fuchsia { background: rgba(192, 38, 211, .11); color: #a21caf; border-color: rgba(192, 38, 211, .25); }
 .sig-teal { background: rgba(13, 148, 136, .12); color: #0f766e; border-color: rgba(13, 148, 136, .26); }
 [data-theme="dark"] .sig-amber { color: #fcd34d; }
 [data-theme="dark"] .sig-rose { color: #fda4af; }
@@ -653,6 +655,8 @@ code {
 [data-theme="dark"] .sig-orange { color: #fdba74; }
 [data-theme="dark"] .sig-sky { color: #7dd3fc; }
 [data-theme="dark"] .sig-red { color: #fca5a5; }
+[data-theme="dark"] .sig-purple { color: #c4b5fd; }
+[data-theme="dark"] .sig-fuchsia { color: #f0abfc; }
 [data-theme="dark"] .sig-teal { color: #5eead4; }
 
 .tag-chip {

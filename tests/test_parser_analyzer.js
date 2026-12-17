@@ -191,7 +191,81 @@ async function runTests() {
     assert.strictEqual(analysis.messageMeta[mid].burstNumber, 1);
   });
 
-  console.log('PASS: All 15 parser, analyzer, time-of-day, burst mode, security, redaction, and export test groups succeeded.');
+  // 16. Singular missed-call alerts (Jio, Airtel, Sent direction) + embedded SPAM banner non-alert
+  const alertEdgeCsv = [
+    'Exported on 2026-12-16 10:00 with SMS Exporter android app https://smartpositive.com/sms-exporter',
+    '',
+    'Messages from 2026-01-01',
+    '',
+    'DateTime,Direction,Contact,Phone,Content,Type',
+    '2026-02-01 10:00:00,Received,User A,+919800000001,"Dear Customer, You have a missed call from +919800000001. The last missed call was at 09:58 AM on 01-Feb-2026. Thankyou, Team Jio.",SMS',
+    '2026-02-01 10:05:00,Sent,User A,+919800000001,"Dear Customer, You have an missed call from +919800000002. Thankyou, Team Airtel.",SMS',
+    '2026-02-01 10:10:00,Received,User A,+919800000001,"Airtel Warning: SPAM | https://example.com/check please review this message",SMS'
+  ].join('\n');
+  const alertEdgeParsed = P.parseSmsCsv(alertEdgeCsv, { fileName: 'synthetic_alerts.csv' });
+  assert.strictEqual(alertEdgeParsed.messages.length, 3, 'Multi-line preamble with Messages from parsed cleanly');
+  assert.strictEqual(alertEdgeParsed.messages[0].isAlert, true, 'Singular "a missed call" Jio alert detected');
+  assert.strictEqual(alertEdgeParsed.messages[0].alert.count, 1);
+  assert.strictEqual(alertEdgeParsed.messages[0].alert.carrier, 'Jio');
+  assert.strictEqual(alertEdgeParsed.messages[1].isAlert, true, 'Sent-direction singular Airtel alert detected');
+  assert.strictEqual(alertEdgeParsed.messages[1].alert.count, 1);
+  assert.strictEqual(alertEdgeParsed.messages[1].alert.carrier, 'Airtel');
+  assert.strictEqual(alertEdgeParsed.messages[2].isAlert, false, 'Embedded SPAM warning with user content/URL must not be classified as missed-call alert');
+
+  // 17. Upgraded profanity, slurs, abuse, threat, legal & false-positive guards (synthetic, neutral Received/Sent)
+  assert.strictEqual(A.DEFAULT_CATEGORIES.length, 9, 'Default lexicon split into 9 categories');
+  assert.ok(!A.DEFAULT_CATEGORIES.some(c => c.id === 'hostile'), 'Legacy hostile category replaced by profanity/slurs/abuse');
+  const expectedCatIds = ['profanity', 'slurs', 'abuse', 'threat', 'legal', 'financial', 'accusation', 'family', 'constructive'];
+  assert.deepStrictEqual(A.DEFAULT_CATEGORIES.map(c => c.id), expectedCatIds, 'Expected category IDs present');
+  assert.strictEqual(new Set(A.DEFAULT_CATEGORIES.map(c => c.color)).size, 9, 'Every category has a unique badge color');
+
+  const syntheticCsv = [
+    'DateTime,Direction,Contact,Phone,Content,Type',
+    '2026-03-01 11:00:00,Received,Alpha,+919800000011,"randi chutiya bsdk hrami raddio kothe",SMS',
+    '2026-03-01 11:01:00,Sent,Alpha,+919800000011,"chamar hijda napunsak kutta dayan pagalpan",SMS',
+    '2026-03-01 11:02:00,Received,Alpha,+919800000011,"ghatiya neech kamine besharam dogla 2kodi",SMS',
+    '2026-03-01 11:03:00,Sent,Alpha,+919800000011,"baddua satyanash mar ja maarpit suicide dhamki",SMS',
+    '2026-03-01 11:04:00,Received,Alpha,+919800000011,"Filed dv case under section 9 and 313, demanding 51 hazar and 3hzar or 50k",SMS',
+    '2026-03-01 11:05:00,Sent,Alpha,+919800000011,"This random land update is sharp, please understand bail and dust before meeting.",SMS',
+    '2026-03-01 11:06:00,Received,Alpha,+919800000011,"यह सही बात है और नहीं भी _________ &&@*#@",SMS'
+  ].join('\n');
+  const synthParsed = P.parseSmsCsv(syntheticCsv, { fileName: 'synthetic_lexicon.csv' });
+  const synthAnalysis = A.analyzeMessages(synthParsed.messages);
+  const catIdsFor = idx => synthAnalysis.messageMeta[synthParsed.messages[idx].id].categories.map(c => c.id);
+
+  assert.ok(catIdsFor(0).includes('profanity'), 'Received explicit profanity and spelling variants detected');
+  assert.ok(catIdsFor(1).includes('slurs'), 'Sent casteist/transphobic/animal/demonizing/ableist slurs detected');
+  assert.ok(catIdsFor(2).includes('abuse'), 'Received personal insults and shaming detected');
+  assert.ok(catIdsFor(3).includes('threat'), 'Sent curses, death wishes, violence, and self-harm mentions detected');
+  assert.ok(catIdsFor(4).includes('legal'), 'Legal section 9 / 313 / dv case detected');
+  assert.ok(catIdsFor(4).includes('financial'), 'Hinglish hazar / hzar financial terms detected');
+
+  // False-positive guards
+  const benignCats = catIdsFor(5);
+  assert.ok(!benignCats.includes('profanity'), '"random" and "land" must not trigger profanity');
+  assert.ok(!benignCats.includes('slurs'), '"bail" and "dust" must not trigger slurs');
+  assert.ok(!benignCats.includes('abuse'), 'Benign English words must not trigger abuse');
+  assert.ok(!benignCats.includes('threat'), '"sharp" must not trigger threat');
+  assert.ok(benignCats.includes('constructive'), '"please" and "understand" still trigger constructive');
+
+  // Redaction masking across profanity + slurs + abuse
+  const synthMask = A.buildMaskers({ maskHostile: true });
+  const maskedSample = synthMask.maskText('randi chamar ghatiya stupid');
+  assert.ok(!/randi|chamar|ghatiya|stupid/i.test(maskedSample), 'Profanity, slurs, and abuse terms are masked');
+
+  // Entity extraction for new legal refs and amounts (URL stripped)
+  const synthEnt = A.extractEntities('Check https://example.com/section/9/51hazar?case=313 then section 9, 313, dv case, 51 hazar, 3hzar, 50k, 500 rupaye');
+  assert.deepStrictEqual(synthEnt.legalRefs, ['section 9', '313', 'dv case'], 'New legal references extracted outside URLs');
+  assert.deepStrictEqual(synthEnt.amounts, ['51 hazar', '3hzar', '50k', '500 rupaye'], 'New Hinglish & compact amounts extracted');
+
+  // Devanagari tokenization + stopword & spam filtering
+  const devTokens = A.tokenize('यह सही बात है और नहीं _________ &&@*#@');
+  assert.ok(devTokens.includes('सही') && devTokens.includes('बात'), 'Devanagari words tokenized');
+  assert.ok(!devTokens.some(t => t.includes('_') || t.includes('&')), 'Underscore and symbol spam ignored');
+  assert.ok(synthAnalysis.topWords.some(w => w.word === 'सही' || w.word === 'बात'), 'Devanagari content words appear in topWords');
+  assert.ok(!synthAnalysis.topWords.some(w => w.word === 'और' || w.word === 'नहीं'), 'Devanagari stopwords excluded');
+
+  console.log('PASS: All 17 parser, analyzer, lexicon, Devanagari, time-of-day, burst mode, security, redaction, and export test groups succeeded.');
 }
 
 runTests().catch(err => {

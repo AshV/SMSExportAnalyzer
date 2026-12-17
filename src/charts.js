@@ -18,6 +18,8 @@
     orange: '#ea580c',
     sky: '#0284c7',
     red: '#dc2626',
+    purple: '#7c3aed',
+    fuchsia: '#c026d3',
     teal: '#0d9488'
   };
 
