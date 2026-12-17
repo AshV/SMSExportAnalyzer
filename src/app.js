@@ -9,6 +9,7 @@
   var STORAGE_THEME = 'smsa_theme';
   var STORAGE_CONFIG = 'smsa_config_v2';
   var STORAGE_NOTES = 'smsa_notes_v1';
+  var STORAGE_SYNC_SCROLL = 'smsa_sync_scroll';
   var VIRT_OVERSCAN_PX = 700;
   var PRINT_ALL_LIMIT = 2500;
   var MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -39,6 +40,11 @@
     sortOrder: 'asc', // 'asc' | 'desc'
     selectedMsgId: null,
     selectedBurstId: null,
+    syncScrollFilters: loadSyncScrollPref(),
+    mobileFiltersOpen: false,
+    filterBarHidden: false,
+    lastScrollTop: 0,
+    filterScrollCooldownUntil: 0,
     virtRafPending: false,
     vList: null,
     burstExplorerShowContext: false,
@@ -79,6 +85,15 @@
       dateFrom: '',
       dateTo: ''
     };
+  }
+
+  function loadSyncScrollPref() {
+    try {
+      var raw = localStorage.getItem(STORAGE_SYNC_SCROLL);
+      if (raw === '1') return true;
+      if (raw === '0') return false;
+    } catch (_e) { /* ignore */ }
+    return typeof window !== 'undefined' && window.innerWidth <= 780;
   }
 
   function loadJsonStorage(key, fallback) {
@@ -1241,6 +1256,94 @@
     }
   }
 
+  function countActiveDrawerFilters() {
+    var f = state.filters;
+    var n = 0;
+    if (f.threadKey !== 'all') n++;
+    if (f.direction !== 'all') n++;
+    if (f.kind !== 'all') n++;
+    if (f.timeOfDay !== 'all' || f.hourExact !== null || f.weekdayExact !== null) n++;
+    if (f.category !== 'all') n++;
+    if (f.burstsOnly || f.burstId) n++;
+    if (f.bookmarkedOnly) n++;
+    if (f.year !== 'all') n++;
+    if (f.month !== 'all') n++;
+    if (f.dateFrom || f.dateTo) n++;
+    return n;
+  }
+
+  function setFilterBarHidden(hidden) {
+    var bar = $('filter-bar');
+    if (!bar) return;
+    var next = Boolean(hidden);
+    if (state.filterBarHidden === next) return;
+    state.filterBarHidden = next;
+    state.filterScrollCooldownUntil = Date.now() + 260;
+    bar.classList.toggle('scroll-hidden', next);
+    if (next && state.mobileFiltersOpen) {
+      state.mobileFiltersOpen = false;
+      bar.classList.remove('filters-expanded');
+      var mt = $('mobile-filters-toggle');
+      if (mt) mt.setAttribute('aria-expanded', 'false');
+    }
+    scheduleVirtualRender();
+  }
+
+  function syncFilterBarControls() {
+    var bar = $('filter-bar');
+    if (bar) {
+      bar.classList.toggle('filters-expanded', state.mobileFiltersOpen);
+      bar.classList.toggle('scroll-hidden', state.filterBarHidden);
+    }
+    var mt = $('mobile-filters-toggle');
+    if (mt) mt.setAttribute('aria-expanded', state.mobileFiltersOpen ? 'true' : 'false');
+    var badge = $('mobile-filters-badge');
+    if (badge) {
+      var activeCount = countActiveDrawerFilters();
+      badge.textContent = String(activeCount);
+      badge.classList.toggle('hidden', activeCount === 0);
+    }
+    var stBtn = $('sync-scroll-toggle');
+    if (stBtn) {
+      stBtn.setAttribute('aria-pressed', state.syncScrollFilters ? 'true' : 'false');
+      stBtn.title = state.syncScrollFilters
+        ? 'Sync scroll ON: filters auto-hide when scrolling down (click to pin open)'
+        : 'Sync scroll OFF: filters stay pinned open (click to auto-hide on scroll)';
+    }
+  }
+
+  function handleSyncScrollOnStream(scrollEl) {
+    if (!state.syncScrollFilters) {
+      if (state.filterBarHidden) setFilterBarHidden(false);
+      return;
+    }
+    if (Date.now() < state.filterScrollCooldownUntil) {
+      state.lastScrollTop = Math.max(0, scrollEl.scrollTop);
+      return;
+    }
+    var st = Math.max(0, scrollEl.scrollTop);
+    var maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    if (st <= 24) {
+      if (state.filterBarHidden) setFilterBarHidden(false);
+      state.lastScrollTop = st;
+      return;
+    }
+    if (maxScroll > 0 && st >= maxScroll - 20) {
+      state.lastScrollTop = st;
+      return;
+    }
+    var delta = st - state.lastScrollTop;
+    if (delta > 12 && st > 56 && !state.filterBarHidden) {
+      setFilterBarHidden(true);
+      state.lastScrollTop = st;
+    } else if (delta < -14 && state.filterBarHidden) {
+      setFilterBarHidden(false);
+      state.lastScrollTop = st;
+    } else if (Math.abs(delta) > 20) {
+      state.lastScrollTop = st;
+    }
+  }
+
   function renderConversationView(opts) {
     opts = opts || {};
     var filtered = getFilteredMessages();
@@ -1274,6 +1377,7 @@
     $('regex-toggle').setAttribute('aria-pressed', state.filters.useRegex ? 'true' : 'false');
     $('search-clear').classList.toggle('hidden', !state.filters.search);
     $('sort-label').innerHTML = state.sortOrder === 'asc' ? 'Oldest &uarr;' : 'Newest &darr;';
+    syncFilterBarControls();
 
     // Active burst mode banner
     var banner = $('active-burst-banner');
@@ -1348,6 +1452,8 @@
       scrollEl.scrollTop = state.vList.offsets[state.vList.msgIndexById[opts.anchorMsgId]];
     } else if (opts.resetScroll || (filterChanged && !opts.skipScrollReset && !modeChanged)) {
       scrollEl.scrollTop = 0;
+      state.lastScrollTop = 0;
+      setFilterBarHidden(false);
     }
 
     renderVirtualWindow(true);
@@ -2601,6 +2707,7 @@
       p.classList.toggle('active', p.id === 'tab-' + tabId);
     });
     if (tabId === 'conversation' && state.analysis && state.vList) {
+      setFilterBarHidden(false);
       requestAnimationFrame(function () { renderVirtualWindow(false); });
     }
     if (tabId === 'bursts') renderBurstExplorer();
@@ -2731,14 +2838,43 @@
       if (state.sha256) copyText(state.sha256, 'Full SHA-256 hash copied');
     });
 
+    // Mobile collapsible filter drawer & sync-scroll auto-hide
+    $('mobile-filters-toggle').addEventListener('click', function () {
+      state.mobileFiltersOpen = !state.mobileFiltersOpen;
+      if (state.mobileFiltersOpen && state.filterBarHidden) setFilterBarHidden(false);
+      syncFilterBarControls();
+      requestAnimationFrame(scheduleVirtualRender);
+    });
+    $('sync-scroll-toggle').addEventListener('click', function () {
+      state.syncScrollFilters = !state.syncScrollFilters;
+      try { localStorage.setItem(STORAGE_SYNC_SCROLL, state.syncScrollFilters ? '1' : '0'); } catch (_e) { /* ignore */ }
+      if (!state.syncScrollFilters) setFilterBarHidden(false);
+      syncFilterBarControls();
+      showToast(state.syncScrollFilters ? 'Filters auto-hide on scroll' : 'Filters pinned open');
+    });
+    $('filter-bar').addEventListener('transitionend', function () {
+      scheduleVirtualRender();
+    });
+    $('search-input').addEventListener('focus', function () {
+      if (state.filterBarHidden) setFilterBarHidden(false);
+    });
+
     // Delegated conversation row clicks & virtual scroll listeners (bound once)
     $('message-stream').addEventListener('click', handleStreamDelegatedClick);
     $('table-body').addEventListener('click', handleStreamDelegatedClick);
-    $('chat-stream-wrap').addEventListener('scroll', scheduleVirtualRender, { passive: true });
-    $('table-view-wrap').addEventListener('scroll', scheduleVirtualRender, { passive: true });
+    $('chat-stream-wrap').addEventListener('scroll', function (e) {
+      handleSyncScrollOnStream(e.currentTarget);
+      scheduleVirtualRender();
+    }, { passive: true });
+    $('table-view-wrap').addEventListener('scroll', function (e) {
+      handleSyncScrollOnStream(e.currentTarget);
+      scheduleVirtualRender();
+    }, { passive: true });
 
     $('scroll-top-btn').addEventListener('click', function () {
       var el = state.viewMode === 'chat' ? $('chat-stream-wrap') : $('table-view-wrap');
+      setFilterBarHidden(false);
+      state.lastScrollTop = 0;
       el.scrollTop = 0;
       renderVirtualWindow(false);
     });

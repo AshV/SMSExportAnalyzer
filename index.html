@@ -186,83 +186,97 @@
 
         <!-- Center Stream -->
         <div class="chat-column">
-          <div class="filter-bar">
-            <div class="filter-row-main">
+          <div id="filter-bar" class="filter-bar">
+            <div class="filter-row-top">
               <div class="search-box">
                 <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 <input type="text" id="search-input" placeholder='Search messages… (press / to focus)' autocomplete="off" spellcheck="false">
                 <button type="button" id="regex-toggle" class="search-inline-btn" title="Toggle regular expression search" aria-pressed="false">.*</button>
                 <button type="button" id="search-clear" class="search-inline-btn hidden" title="Clear search" aria-label="Clear search">&times;</button>
               </div>
-
-              <select id="filter-direction" class="ctrl-select" aria-label="Direction filter">
-                <option value="all">All directions</option>
-                <option value="Received">Received</option>
-                <option value="Sent">Sent</option>
-              </select>
-
-              <select id="filter-kind" class="ctrl-select" aria-label="Message type filter">
-                <option value="all">All items</option>
-                <option value="text">Text only (no alerts)</option>
-                <option value="alerts">Carrier alerts only</option>
-                <option value="bursts">Burst mode only</option>
-                <option value="urls">Contains links</option>
-                <option value="multiline">Multiline only</option>
-              </select>
-
-              <select id="filter-time" class="ctrl-select" aria-label="Time of day filter">
-                <option value="all">Any time</option>
-                <option value="latenight">Late night (00–05)</option>
-                <option value="morning">Morning (05–12)</option>
-                <option value="afternoon">Afternoon (12–17)</option>
-                <option value="evening">Evening (17–24)</option>
-              </select>
-
-              <button type="button" id="filter-burst" class="btn btn-ghost btn-sm burst-toggle-btn" aria-pressed="false" title="Show only messages sent during rapid-fire bursts">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <span class="hide-sm" id="filter-burst-label">Bursts</span>
+              <button type="button" id="mobile-filters-toggle" class="btn btn-secondary btn-sm mobile-only filters-toggle-btn" aria-expanded="false" aria-controls="filter-collapsible">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+                <span>Filters</span>
+                <span id="mobile-filters-badge" class="nav-badge hidden">0</span>
               </button>
-
-              <button type="button" id="filter-bookmarked" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show only bookmarked messages">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span class="hide-sm">Starred</span>
+              <button type="button" id="sync-scroll-toggle" class="btn btn-ghost btn-sm sync-scroll-btn" aria-pressed="false" title="Automatically hide filters when scrolling down and reveal when scrolling up">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
+                <span class="hide-sm">Auto-hide</span>
+                <span class="mobile-only-inline">Sync</span>
               </button>
-
-              <button type="button" id="sort-btn" class="btn btn-ghost btn-sm" title="Toggle chronological order">
-                <span id="sort-label">Oldest &uarr;</span>
-              </button>
-
-              <div class="segmented" role="group" aria-label="View mode">
-                <button type="button" class="seg-btn active" data-view="chat" title="Chat bubble timeline">Chat</button>
-                <button type="button" class="seg-btn" data-view="table" title="Compact forensic table">Table</button>
-              </div>
             </div>
 
-            <div class="filter-row-chips">
-              <div id="category-chips" class="chip-group"></div>
-              <div class="date-range-group">
-                <select id="filter-year" class="ctrl-select compact" aria-label="Filter by year">
-                  <option value="all">All years</option>
+            <div id="filter-collapsible" class="filter-collapsible">
+              <div class="filter-row-main">
+                <select id="filter-direction" class="ctrl-select" aria-label="Direction filter">
+                  <option value="all">All directions</option>
+                  <option value="Received">Received</option>
+                  <option value="Sent">Sent</option>
                 </select>
-                <select id="filter-month" class="ctrl-select compact" aria-label="Filter by month">
-                  <option value="all">All months</option>
-                </select>
-                <input type="date" id="filter-date-from" class="ctrl-date" aria-label="Start date">
-                <span class="date-dash">&ndash;</span>
-                <input type="date" id="filter-date-to" class="ctrl-date" aria-label="End date">
-              </div>
-            </div>
 
-            <div class="filter-status-row">
-              <div id="filter-summary-text" class="filter-summary-text"></div>
-              <div class="filter-status-actions">
-                <span id="viewport-range-label" class="viewport-range-label"></span>
-                <button type="button" id="scroll-top-btn" class="link-btn hidden" title="Scroll to top">Top &uarr;</button>
-                <button type="button" id="scroll-bottom-btn" class="link-btn hidden" title="Scroll to bottom">End &darr;</button>
-                <select id="jump-date-select" class="ctrl-select compact" aria-label="Jump to date">
-                  <option value="">Jump to date…</option>
+                <select id="filter-kind" class="ctrl-select" aria-label="Message type filter">
+                  <option value="all">All items</option>
+                  <option value="text">Text only (no alerts)</option>
+                  <option value="alerts">Carrier alerts only</option>
+                  <option value="bursts">Burst mode only</option>
+                  <option value="urls">Contains links</option>
+                  <option value="multiline">Multiline only</option>
                 </select>
-                <button type="button" id="reset-filters-btn" class="link-btn hidden">Reset filters</button>
+
+                <select id="filter-time" class="ctrl-select" aria-label="Time of day filter">
+                  <option value="all">Any time</option>
+                  <option value="latenight">Late night (00–05)</option>
+                  <option value="morning">Morning (05–12)</option>
+                  <option value="afternoon">Afternoon (12–17)</option>
+                  <option value="evening">Evening (17–24)</option>
+                </select>
+
+                <button type="button" id="filter-burst" class="btn btn-ghost btn-sm burst-toggle-btn" aria-pressed="false" title="Show only messages sent during rapid-fire bursts">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span id="filter-burst-label">Bursts</span>
+                </button>
+
+                <button type="button" id="filter-bookmarked" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show only bookmarked messages">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span>Starred</span>
+                </button>
+
+                <button type="button" id="sort-btn" class="btn btn-ghost btn-sm" title="Toggle chronological order">
+                  <span id="sort-label">Oldest &uarr;</span>
+                </button>
+
+                <div class="segmented" role="group" aria-label="View mode">
+                  <button type="button" class="seg-btn active" data-view="chat" title="Chat bubble timeline">Chat</button>
+                  <button type="button" class="seg-btn" data-view="table" title="Compact forensic table">Table</button>
+                </div>
+              </div>
+
+              <div class="filter-row-chips">
+                <div id="category-chips" class="chip-group"></div>
+                <div class="date-range-group">
+                  <select id="filter-year" class="ctrl-select compact" aria-label="Filter by year">
+                    <option value="all">All years</option>
+                  </select>
+                  <select id="filter-month" class="ctrl-select compact" aria-label="Filter by month">
+                    <option value="all">All months</option>
+                  </select>
+                  <input type="date" id="filter-date-from" class="ctrl-date" aria-label="Start date">
+                  <span class="date-dash">&ndash;</span>
+                  <input type="date" id="filter-date-to" class="ctrl-date" aria-label="End date">
+                </div>
+              </div>
+
+              <div class="filter-status-row">
+                <div id="filter-summary-text" class="filter-summary-text"></div>
+                <div class="filter-status-actions">
+                  <span id="viewport-range-label" class="viewport-range-label"></span>
+                  <button type="button" id="scroll-top-btn" class="link-btn hidden" title="Scroll to top">Top &uarr;</button>
+                  <button type="button" id="scroll-bottom-btn" class="link-btn hidden" title="Scroll to bottom">End &darr;</button>
+                  <select id="jump-date-select" class="ctrl-select compact" aria-label="Jump to date">
+                    <option value="">Jump to date…</option>
+                  </select>
+                  <button type="button" id="reset-filters-btn" class="link-btn hidden">Reset filters</button>
+                </div>
               </div>
             </div>
           </div>
